@@ -8,7 +8,7 @@ import {
   PhoneEntry,
   VehicleEntry,
 } from "@/app/features/customer/types";
-import { useAppDispatch, useAppSelector } from "@/app/features/hooks";
+import { useAppDispatch } from "../../../../app/features/hooks";
 import { useState } from "react";
 
 export const INITIAL_FORM: CustomerFormData = {
@@ -46,7 +46,8 @@ export const TOTAL_STEPS = 3;
 
 export function useAddCustomerForm(onClose: () => void) {
   const dispatch = useAppDispatch();
-  const { createLoading, createError } = useAppSelector((s) => s.customer);
+  const [createLoading, setCreateLoading] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<CustomerFormData>(INITIAL_FORM);
@@ -116,22 +117,27 @@ export function useAddCustomerForm(onClose: () => void) {
     };
   };
 
-  const handleSubmit = async () => {
-    const result = await dispatch(createCustomer(buildPayload()));
-    if (createCustomer.fulfilled.match(result)) {
-      onClose();
-      return true;
+  const submitForm = async (): Promise<boolean> => {
+    setCreateLoading(true);
+    setCreateError(null);
+    try {
+      const result = await dispatch(createCustomer(buildPayload()));
+      if (createCustomer.fulfilled.match(result)) return true;
+      setCreateError(
+        typeof result.payload === "string"
+          ? result.payload
+          : (result.error?.message ?? "Failed to create customer"),
+      );
+      return false;
+    } finally {
+      setCreateLoading(false);
     }
-    return false;
   };
 
-  // New function that returns success status
-  const submitForm = async (): Promise<boolean> => {
-    const result = await dispatch(createCustomer(buildPayload()));
-    if (createCustomer.fulfilled.match(result)) {
-      return true;
-    }
-    return false;
+  const handleSubmit = async () => {
+    const ok = await submitForm();
+    if (ok) onClose();
+    return ok;
   };
 
   return {
