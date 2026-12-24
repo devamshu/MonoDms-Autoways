@@ -1,10 +1,12 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import {
+  ArrowLeftRight,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
-  Info,
+  Coins,
+  FileText,
   LayoutGridIcon,
   LogOut,
   Settings,
@@ -25,11 +27,16 @@ import { Separator, Text, useTheme, View, XStack, YStack } from "tamagui";
 import { resetAuth } from "../../../../app/features/auth/store/auth.slice";
 import { logout } from "../../../../app/features/auth/store/auth.thunks";
 import { useAppDispatch, useAppSelector } from "../../../../app/features/hooks";
+import {
+  useCrmPermissions,
+  type CrmPermissions,
+} from "../../app/features/crm/permissions";
 import { clearProfile } from "../../app/features/profile/store/profile.slice";
 import { fetchProfile } from "../../app/features/profile/store/profile.thunk";
 import { AppRoutes } from "../../app/utils/navigation";
 import { BitsImages } from "../../constants/bits";
 import { Images } from "../../constants/image";
+import { CRM_PAGES, INCENTIVE_PAGES } from "./crmMenu";
 import { GenericModal } from "./model/genericModal";
 import { useSidebar } from "./sideBarContext";
 
@@ -54,50 +61,30 @@ const MENU_ITEMS = [
     id: "crm",
     title: "CRM",
     Icon: Users,
-    children: [
-      {
-        id: "customer",
-        title: "Inquiry",
-        path: "/(crm)/customer",
-      },
-      {
-        id: "customers",
-        title: "Customers",
-        path: "/(crm)/customers",
-      },
-      {
-        id: "discount",
-        title: "Discount Request",
-        path: "/(crm)/discount",
-      },
-      {
-        id: "followup",
-        title: "FollowUp",
-        path: "/(crm)/followup",
-      },
-    ],
+    children: CRM_PAGES,
   },
   {
-    id: "ccd",
-    title: "CCD",
-    Icon: Info,
-    children: [
-      {
-        id: "ccd-inquiry",
-        title: "CCD Inquiry",
-        path: "/(crm)/ccd-inquiry",
-      },
-      {
-        id: "ccd-retail",
-        title: "CCD Retail",
-        path: "/(crm)/ccd-retail",
-      },
-      {
-        id: "ccd-psf",
-        title: "CCD PSF",
-        path: "/(crm)/ccd-psf",
-      },
-    ],
+    id: "incentive",
+    title: "Incentive",
+    Icon: Coins,
+    children: INCENTIVE_PAGES,
+  },
+  {
+    id: "exchange",
+    title: "Exchange Vehicle",
+    Icon: ArrowLeftRight,
+    path: "/(crm)/exchange",
+    allowed: (p: CrmPermissions) => p.can("exchangevehicle", "view"),
+  },
+  {
+    id: "documents",
+    title: "Documents",
+    Icon: FileText,
+    path: "/(crm)/documents",
+    allowed: (p: CrmPermissions) =>
+      ["quotation", "inquiry", "sales", "paymentprocess"].some((model) =>
+        p.can(model, "view"),
+      ),
   },
   {
     id: "settings",
@@ -119,6 +106,15 @@ export default function Sidebar({
   const { isOpen, openSidebar, closeSidebar } = useSidebar();
   const translateX = useSharedValue(-SIDEBAR_WIDTH);
   const theme = useTheme();
+  const perms = useCrmPermissions();
+  // Only what this user can open; a group with nothing left is dropped.
+  const menuItems = MENU_ITEMS.map((item) => ({
+    ...item,
+    children: item.children?.filter((child) => child.allowed(perms)),
+  })).filter(
+    (item) =>
+      item.children?.length !== 0 && (!item.allowed || item.allowed(perms)),
+  );
 
   const dispatch = useAppDispatch();
   const { profile, isLoading } = useAppSelector((state) => state.crmProfile);
@@ -308,7 +304,7 @@ export default function Sidebar({
           </YStack>
           <Separator borderColor="$borderColor" />
           <Animated.ScrollView showsVerticalScrollIndicator={false}>
-            {MENU_ITEMS.map((item) => {
+            {menuItems.map((item) => {
               const isExpanded = expandedMenu === item.id;
               const isParentActive =
                 isPathSelected(item.path) ||

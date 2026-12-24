@@ -1,5 +1,7 @@
 import { masterApi } from "../../../app/features/master/api/master.api";
 import { apiClient } from "../../../../../app/services/axios";
+import { crmApi } from "../../../app/features/crm/api";
+import type { FilterField } from "./filter";
 import { FilterConfigBuilder } from "./filterConfigBuilder";
 
 export const usersFilterConfig = new FilterConfigBuilder("Filter Users")
@@ -247,3 +249,98 @@ export const getFollowupFilterConfig = (isAdmin: boolean) => {
 // app/_layout.tsx                  # ✅ Wrapped with FilterProvider
 // app/users/index.tsx              # ✅ Uses useFilters() hook
 // app/dealer/index.tsx             # ✅ Uses useFilters() hook
+
+// Exchange Vehicle and Documents. Field ids are the query params of each list.
+const branchField = (id: string): FilterField => ({
+  id,
+  label: "Branch",
+  type: "select",
+  placeholder: "All Branches",
+  optionsLoader: async () =>
+    masterOptions(
+      (await crmApi.list<any>("/master-dealer/", { page_size: 200 })).results,
+    ),
+});
+
+const brandField: FilterField = {
+  id: "brand_id",
+  label: "Brand",
+  type: "select",
+  placeholder: "All Brands",
+  optionsLoader: async () =>
+    masterOptions((await masterApi.fetchBrands()).data),
+};
+
+const personField = (id: string, label: string): FilterField => ({
+  id,
+  label,
+  type: "search-select",
+  placeholder: "Any",
+  optionsLoader: async () => {
+    const { results } = await crmApi.list<EmployeeRow>("/master-employee/", {
+      page_size: 200,
+    });
+    return results.map((e) => ({
+      label:
+        [e.first_name, e.middle_name, e.last_name].filter(Boolean).join(" ") ||
+        e.name ||
+        `Employee ${e.id}`,
+      value: String(e.id),
+    }));
+  },
+});
+
+const dateField = (id: string, label: string): FilterField => ({
+  id,
+  label,
+  type: "text",
+  placeholder: "YYYY-MM-DD",
+});
+
+export const exchangeFilterConfig = new FilterConfigBuilder(
+  "Filter Exchange Vehicles",
+)
+  .addCustomFilter(branchField("booking__inquiry__dealer__id"))
+  .addCustomFilter(
+    personField("booking__inquiry__assigned_to__id", "Sales Executive"),
+  )
+  .build();
+
+export const bookingSheetFilterConfig = new FilterConfigBuilder(
+  "Filter Booking Sheets",
+)
+  .addCustomFilter(branchField("dealer_id"))
+  .addCustomFilter(personField("assigned_to_id", "Sales Executive"))
+  .addCustomFilter(brandField)
+  .build();
+
+export const quotationFilterConfig = new FilterConfigBuilder(
+  "Filter Quotations",
+)
+  .addCustomFilter(branchField("inquiry__dealer"))
+  // No "Not Required" option: those rows have a null status, which the
+  // server's exact-match filter cannot select.
+  .addSelectFilter(
+    "approval_status",
+    "Approval Status",
+    [
+      { label: "Pending Approval", value: "pending" },
+      { label: "Approved", value: "approved" },
+      { label: "Rejected", value: "rejected" },
+    ],
+    { placeholder: "All Approval Statuses" },
+  )
+  .addCustomFilter(brandField)
+  .addCustomFilter(dateField("created_at__gte", "Date From"))
+  .addCustomFilter(dateField("created_at__lte", "Date To"))
+  .build();
+
+export const deliverySheetFilterConfig = new FilterConfigBuilder(
+  "Filter Delivery Sheets",
+)
+  .addCustomFilter(branchField("inquiry__dealer__id"))
+  .addCustomFilter(personField("sales_person__id", "Sales Person"))
+  .addCustomFilter(brandField)
+  .addCustomFilter(dateField("sales_date__gte", "Date From"))
+  .addCustomFilter(dateField("sales_date__lte", "Date To"))
+  .build();

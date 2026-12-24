@@ -2,6 +2,7 @@ import { useAppSelector } from "@/app/features/hooks";
 import { persistor, store } from "@/host/dms-crm/app/features/store";
 import {
   customersFilterConfig,
+  exchangeFilterConfig,
   getFollowupFilterConfig,
   inquiryFilterConfig,
   usersFilterConfig,
@@ -12,6 +13,7 @@ import {
 } from "@/host/dms-crm/components/custom/filter/filterContext";
 import { GenericFilterModal } from "@/host/dms-crm/components/custom/filter/GenericFilterModal";
 import { Navbar } from "@/host/dms-crm/components/custom/navbar";
+import { SectionTabBar } from "@/host/dms-crm/components/custom/sectionTabBar";
 import Sidebar from "@/host/dms-crm/components/custom/sideBar";
 import { SidebarProvider } from "@/host/dms-crm/components/custom/sideBarContext";
 import { ToastProvider } from "@/host/dms-crm/components/custom/toast";
@@ -27,6 +29,7 @@ const ROUTE_FILTER_CONFIGS: Record<string, any> = {
   "/users": usersFilterConfig,
   "/customers": customersFilterConfig,
   "/customer": inquiryFilterConfig,
+  "/exchange": exchangeFilterConfig,
 };
 
 function AppContent() {
@@ -44,6 +47,7 @@ function AppContent() {
     applyFilters,
     resetFilters,
     clearAllFilters,
+    screenFilterConfig,
   } = useFilters();
 
   useEffect(() => {
@@ -65,9 +69,10 @@ function AppContent() {
   );
 
   const filterConfig =
-    pathname === "/followup"
+    screenFilterConfig ??
+    (pathname === "/followup"
       ? followupFilterConfig
-      : ROUTE_FILTER_CONFIGS[pathname];
+      : ROUTE_FILTER_CONFIGS[pathname]);
   const shouldShowFilter = !!filterConfig;
   const isFullscreen = FULLSCREEN_ROUTES.some(
     (r) => pathname === r || pathname.startsWith(r + "/"),
@@ -93,6 +98,8 @@ function AppContent() {
       >
         <Slot />
       </YStack>
+
+      {!isFullscreen && <SectionTabBar pathname={pathname} />}
 
       <Sidebar
         activeRoute={pathname}

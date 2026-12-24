@@ -19,6 +19,7 @@ export interface UserProfile {
   // Full Django codenames (e.g. "change_inquiry") grouped by model, as returned
   // by GET /users/auth/me/. Same source the web permission engine reads.
   permissions?: Record<string, string[]>;
+  employee?: { is_upper_management?: boolean } | null;
 }
 
 export interface ChangePassword {

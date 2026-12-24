@@ -1,6 +1,10 @@
 import type { Href } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 
+// Only CRM is open for now. Set to true to bring back the app picker, "Switch
+// App" and the other apps.
+export const APP_SWITCHING_ENABLED = false;
+
 export type AppSelection = "dms-crm" | "dms-warehouse" | "dms-management";
 
 export const AVAILABLE_APPS: Array<{

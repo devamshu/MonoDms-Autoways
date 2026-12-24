@@ -107,6 +107,7 @@ export function statusBadgeVariant(status: string): BadgeProps["variant"] {
   const s = status.toLowerCase();
   if (s === "sold" || s === "completed" || s === "booked") return "success";
   if (s === "closed") return "default";
+  if (s === "lost") return "error";
   if (s.includes("pending")) return "warning";
   if (s.includes("rejected")) return "error";
   if (s === "converted to deal") return "info";

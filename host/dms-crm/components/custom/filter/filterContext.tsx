@@ -13,6 +13,9 @@ interface FilterContextType {
   applyFilters: (filters: Record<string, any>) => void;
   resetFilters: () => void;
   clearAllFilters: () => void;
+  /** Set by a screen whose filters depend on what it is showing. */
+  screenFilterConfig: FilterConfig | null;
+  setScreenFilterConfig: (config: FilterConfig | null) => void;
 }
 
 const FilterContext = createContext<FilterContextType | undefined>(undefined);
@@ -29,6 +32,8 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
   const [currentFilterConfig, setCurrentFilterConfig] =
     useState<FilterConfig | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [screenFilterConfig, setScreenFilterConfig] =
+    useState<FilterConfig | null>(null);
 
   // Load saved filters for a specific config
   const loadSavedFilters = useCallback(
@@ -175,6 +180,8 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
         applyFilters,
         resetFilters,
         clearAllFilters,
+        screenFilterConfig,
+        setScreenFilterConfig,
       }}
     >
       {children}

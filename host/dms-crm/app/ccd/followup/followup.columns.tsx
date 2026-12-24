@@ -44,7 +44,7 @@ export const getFollowupColumns = (): Column[] => [
     width: 60,
     align: "center",
     render: (value: number) => (
-      <Text fontSize="$3" fontWeight="500" color="$color" numberOfLines={1}>
+      <Text fontWeight="500" numberOfLines={1}>
         {value}
       </Text>
     ),
@@ -55,7 +55,7 @@ export const getFollowupColumns = (): Column[] => [
     accessor: "inquiry_name",
     width: 170,
     render: (_value, row: Followup) => (
-      <Text fontSize="$3" fontWeight="600" color="$primary" numberOfLines={1}>
+      <Text fontWeight="500" color="$primary" numberOfLines={1}>
         {row.inquiry_name || `Inquiry #${row.inquiry}`}
       </Text>
     ),

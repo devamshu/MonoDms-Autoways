@@ -4,7 +4,6 @@ import { Download, Plus } from "lucide-react-native";
 import { Button, Text, XStack, YStack } from "tamagui";
 import { toast } from "../../../components/custom/toast";
 import { AppInput } from "../../../components/custom/input";
-import { DatePicker } from "../../../components/custom/datePicker";
 import { Dropdown, type DropdownOption } from "../../../components/custom/dropdown";
 import { GenericModal } from "../../../components/custom/model/genericModal";
 import { useEmployees } from "../../../hooks/useEmployees";
@@ -16,28 +15,41 @@ import type {
   Customer,
   CustomerResourceKey,
   DealStatusItem,
-  DealerStockItem,
   DiscountRequestItem,
   DocumentItem,
   NoteItem,
   PaymentItem,
   QuotationItem,
   QuotationLineItem,
-  SalesAccessoryItem,
-  SalesAssignmentRequestItem,
-  SalesRecordItem,
   TestDriveItem,
 } from "../../features/customer/types";
 import type { MasterSparePart } from "../../features/master/types";
 import {
   createInquiryDiscount,
   fetchInquiryResource,
-  submitSalesAssignment,
   updateInquiryDiscount,
 } from "../../features/customer/store/customer.thunks";
 import { UserDetailCard } from "../../../components/custom/users/userDetailCard";
+import { InfoCard } from "../../../components/custom/crm/detail";
 import { formatNpr } from "../../utils/format/format";
-import { formatDate } from "../../utils/format/date";
+import {
+  formatDate,
+  formatDateValue,
+  formatShortDay,
+} from "../../utils/format/date";
+import { downloadAndShareFile } from "../../../../../app/utils/downloadFile";
+import { ActionButton } from "../../../components/custom/crm/panel";
+import { crmApi, errorText as apiError } from "../../features/crm/api";
+import { useCrmPermissions } from "../../features/crm/permissions";
+import { DateField } from "../../../components/custom/crm/fields";
+import { pdfName } from "../../../components/custom/crm/downloadPdf";
+import { LoadState, useLoad } from "../../features/crm/useLoad";
+import {
+  emptyRegistration,
+  registrationBody,
+  registrationError,
+  RegistrationFields,
+} from "../../delivery/registration";
 
 const dash = (value: unknown): string => {
   if (value === null || value === undefined || value === "") return "—";
@@ -496,27 +508,13 @@ export function DocumentView({
 
 const money = (value: unknown): string => formatNpr(value);
 
-const numberOrNull = (value: unknown): number | null => {
-  if (value === null || value === undefined || value === "") return null;
-  const n = Number(value);
-  return Number.isNaN(n) ? null : n;
-};
-
-const toDateValue = (date: Date) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-};
-
 const errorText = (error: unknown, fallback: string): string =>
   typeof error === "string" && error ? error : fallback;
 
 const statusLabel = (status: string): string =>
   status ? status[0].toUpperCase() + status.slice(1) : "—";
 
-// Phase 6 — receipts for a (booked) inquiry. Summary comes off the customer row
-// the list already carries; the receipt list comes from the shared resource.
+// The customer row the drawer captured goes stale, so amounts are read fresh.
 export function PaymentView({
   inquiryId,
   customer,
@@ -526,15 +524,35 @@ export function PaymentView({
   customer: Customer;
   onAdd: () => void;
 }) {
-  const { items, ...state } = useResource<PaymentItem>(inquiryId, "payments");
+  const { can } = useCrmPermissions();
+  // The add form refreshes this redux sub-list; reload when it changes.
+  const added = useResource<PaymentItem>(inquiryId, "payments");
+  const { data, error, reload } = useLoad(async () => {
+    const [inquiry, receipts] = await Promise.all([
+      crmApi.get<Customer>(`/crm/inquiry/${inquiryId}/`),
+      crmApi.list<PaymentItem>("/crm/payment-process/", {
+        inquiry__id: inquiryId,
+        page_size: 1000,
+      }),
+    ]);
+    return { inquiry, items: receipts.results };
+  }, inquiryId);
 
-  const deal = Number(customer.deal_amount ?? 0);
-  // Prefer the freshly-loaded list over the row prop the drawer captured at
-  // open, so the total is right after adding a payment.
-  const paid = state.loaded
-    ? items.reduce((sum, p) => sum + Number(p.amount || 0), 0)
-    : Number(customer.total_payments_made ?? 0);
+  const first = useRef(added.items);
+  useEffect(() => {
+    if (first.current === added.items) return;
+    first.current = added.items;
+    reload();
+  }, [added.items, reload]);
+
+  if (!data) return <LoadState error={error} onRetry={reload} />;
+
+  const { inquiry, items } = data;
+  const deal = Number(inquiry.deal_amount ?? customer.deal_amount ?? 0);
+  const paid = Number(inquiry.total_payments_made ?? 0);
+  // deal_amount is already net of any discount.
   const remaining = Math.max(deal - paid, 0);
+  const approved = inquiry.booking_approval_status === "approved";
 
   return (
     <YStack gap="$3">
@@ -544,39 +562,51 @@ export function PaymentView({
           { label: "Deal Amount", value: money(deal) },
           { label: "Total Paid", value: money(paid) },
           { label: "Remaining", value: money(remaining) },
+          ...(paid > deal && deal > 0
+            ? [{ label: "Unused Credit", value: money(paid - deal) }]
+            : []),
         ]}
       />
-      <AddButton label="Add Payment" onPress={onAdd} />
-      <ResourceList {...state} empty={items.length === 0} emptyText="No payments yet">
-        {items.map((payment) => (
-          <UserDetailCard
-            key={payment.id}
-            title={`${payment.payment_type_name || `Payment #${payment.id}`} · ${money(payment.amount)}`}
-            rows={[
-              { label: "Receipt Date", value: date(payment.receipt_date) },
-              { label: "Mode", value: dash(payment.payment_mode_name) },
-              { label: "Reference", value: dash(payment.payment_information) },
-            ]}
-          >
-            {payment.description ? (
-              <Text fontSize="$3" color="$secondaryText">
-                {payment.description}
+      {!approved ? (
+        <Text fontSize="$3" color="$secondaryText">
+          Receipts can be added once the booking is approved.
+        </Text>
+      ) : can("paymentprocess", "add") ? (
+        <AddButton label="Add Payment" onPress={onAdd} />
+      ) : null}
+      {items.length === 0 ? (
+        <YStack paddingVertical="$10" alignItems="center">
+          <Text color="$secondaryText">No payments yet</Text>
+        </YStack>
+      ) : null}
+      {items.map((payment) => (
+        <UserDetailCard
+          key={payment.id}
+          title={`${payment.payment_type_name || `Payment #${payment.id}`} · ${money(payment.amount)}`}
+          rows={[
+            { label: "Receipt Date", value: date(payment.receipt_date) },
+            { label: "Mode", value: dash(payment.payment_mode_name) },
+            { label: "Reference", value: dash(payment.payment_information) },
+          ]}
+        >
+          {payment.description ? (
+            <Text fontSize="$3" color="$secondaryText">
+              {payment.description}
+            </Text>
+          ) : null}
+          {payment.document ? (
+            <TouchableOpacity
+              onPress={() =>
+                Linking.openURL(String(payment.document)).catch(() => {})
+              }
+            >
+              <Text fontSize="$3" color="$color" fontWeight="600">
+                Open receipt
               </Text>
-            ) : null}
-            {payment.document ? (
-              <TouchableOpacity
-                onPress={() =>
-                  Linking.openURL(String(payment.document)).catch(() => {})
-                }
-              >
-                <Text fontSize="$3" color="$color" fontWeight="600">
-                  Open receipt
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </UserDetailCard>
-        ))}
-      </ResourceList>
+            </TouchableOpacity>
+          ) : null}
+        </UserDetailCard>
+      ))}
     </YStack>
   );
 }
@@ -735,72 +765,298 @@ export function DiscountView({ inquiryId }: { inquiryId: string }) {
 }
 
 // ─── Stock Sales (web CRM/Inquiry/PaymentTabs/StockSalesTabs) ─────────────────
-// Pick an available stock for the deal's agreed vehicle, add accessories, then
-// submit a sales-assignment request (approval creates the Sale).
+// One slot per ordered unit. Pick matching stock for a unit, add accessories,
+// then submit a sales-assignment request (approval delivers the unit).
+interface UnitSlot {
+  key: string;
+  line: any;
+  number: number;
+  state: "delivered" | "pending" | "unassigned";
+  salesVehicle: any;
+  request: any;
+}
+
+function buildUnitSlots(
+  lines: any[],
+  salesVehicles: any[],
+  pending: any[],
+): UnitSlot[] {
+  const slots: UnitSlot[] = [];
+  for (const line of lines) {
+    const sold = salesVehicles.filter(
+      (v) => v.deal_line_item === line.id && !v.is_cancelled,
+    );
+    const waiting = pending.filter((r) => r.deal_line_item === line.id);
+    for (let i = 0; i < line.quantity; i++) {
+      const salesVehicle = sold[i] ?? null;
+      const request = salesVehicle ? null : (waiting[i - sold.length] ?? null);
+      slots.push({
+        key: `${line.id}-${i + 1}`,
+        line,
+        number: slots.length + 1,
+        state: salesVehicle ? "delivered" : request ? "pending" : "unassigned",
+        salesVehicle,
+        request,
+      });
+    }
+  }
+  return slots;
+}
+
+const UNIT_STATE = {
+  delivered: "Delivered",
+  pending: "Pending approval",
+  unassigned: "Unassigned",
+};
+
+async function loadOrder(inquiryId: string) {
+  const [inquiry, sales, requests, accessories, discounts] = await Promise.all([
+    crmApi.get<any>(`/crm/inquiry/${inquiryId}/`),
+    crmApi.list<any>("/crm/sales/", { inquiry__id: inquiryId }),
+    crmApi.list<any>("/crm/sales-assignment-request/", {
+      inquiry: inquiryId,
+      ordering: "-created_at",
+    }),
+    // The filter is `inquiry__id`; a plain `inquiry` param is ignored.
+    crmApi.list<any>("/crm/sales-accessory/", {
+      inquiry__id: inquiryId,
+      page_size: 1000,
+    }),
+    crmApi.get<any[]>(`/crm/inquiry/${inquiryId}/discount_requests/`),
+  ]);
+  return {
+    inquiry,
+    sale: sales.results.find((s) => s.status !== "cancelled") ?? null,
+    requests: requests.results,
+    accessories: accessories.results,
+    discount:
+      Number(
+        (discounts ?? []).find((d) => d.status === "approved")
+          ?.given_discount_amount,
+      ) || 0,
+  };
+}
+
 export function StockSalesView({
   inquiryId,
-  customer,
 }: {
   inquiryId: string;
   customer: Customer;
 }) {
-  const dispatch = useAppDispatch();
-  const discounts = useResource<DiscountRequestItem>(inquiryId, "discounts");
-  const accessories = useResource<SalesAccessoryItem>(
+  const { can } = useCrmPermissions();
+  const { data, error, reload } = useLoad(
+    () => loadOrder(inquiryId),
     inquiryId,
-    "salesAccessories",
   );
-  const sale = useResource<SalesRecordItem>(inquiryId, "salesRecord");
-  const assignment = useResource<SalesAssignmentRequestItem>(
-    inquiryId,
-    "salesAssignment",
+  const [slotKey, setSlotKey] = useState<string | null>(null);
+
+  if (!data) return <LoadState error={error} onRetry={reload} />;
+
+  const { inquiry, sale, requests, accessories, discount } = data;
+  const slots = buildUnitSlots(
+    inquiry.deal_line_items ?? [],
+    sale?.sales_vehicles ?? [],
+    requests.filter((r) => r.status === "pending"),
   );
+  const slot =
+    slots.find((s) => s.key === slotKey) ??
+    slots.find((s) => s.state === "unassigned") ??
+    slots[0] ??
+    null;
+  // Newest first, so this is the latest rejection.
+  const rejected = requests.find((r) => r.status === "rejected");
+  const deal = Number(inquiry.deal_amount ?? 0);
+  const paid = Number(inquiry.total_payments_made ?? 0);
+  const approved = inquiry.booking_approval_status === "approved";
 
-  const salesRecord = sale.items[0] ?? null;
-  const latestAssignment = assignment.items[0] ?? null;
-  const isStockAlreadyAssigned = !!salesRecord;
-  const isPendingApproval = latestAssignment?.status === "pending";
-  const rejectedAssignment =
-    latestAssignment && latestAssignment.status === "rejected"
-      ? latestAssignment
-      : null;
+  return (
+    <YStack gap="$3">
+      <InfoCard
+        title="Order summary"
+        rows={[
+          ["Deal amount", money(deal)],
+          ["Discount", money(discount)],
+          ["Paid", money(paid)],
+          // deal_amount is already net of the discount.
+          ["Remaining", money(Math.max(deal - paid, 0))],
+          ...(paid > deal && deal > 0
+            ? ([["Unused credit", money(paid - deal)]] as [string, string][])
+            : []),
+          [
+            "Delivered",
+            `${slots.filter((s) => s.state === "delivered").length} of ${slots.length}`,
+          ],
+        ]}
+      />
 
-  const [stocks, setStocks] = useState<DealerStockItem[]>([]);
-  const [stocksLoading, setStocksLoading] = useState(false);
+      {slots.length === 0 ? (
+        <Text color="$secondaryText" textAlign="center">
+          No vehicle lines on this booking.
+        </Text>
+      ) : null}
+      {slots.map((s) => (
+        <TouchableOpacity key={s.key} onPress={() => setSlotKey(s.key)}>
+          <YStack
+            padding="$3"
+            gap="$1"
+            borderRadius="$4"
+            borderWidth={1}
+            borderColor={s.key === slot?.key ? "$primary" : "$outline"}
+          >
+            <Text fontSize="$3" fontWeight="700" color="$color">
+              Unit {s.number} · {s.line.vehicle_name ?? "N/A"}
+            </Text>
+            <Text fontSize="$2" color="$secondaryText">
+              {[s.line.variant_name, s.line.color_name]
+                .filter(Boolean)
+                .join(" · ")}
+              {"  —  "}
+              {UNIT_STATE[s.state]}
+            </Text>
+          </YStack>
+        </TouchableOpacity>
+      ))}
+
+      {rejected && slot?.state === "unassigned" ? (
+        <Text fontSize="$3" color="$error">
+          A previous sales assignment was rejected
+          {rejected.rejection_reason ? `: ${rejected.rejection_reason}` : "."}
+        </Text>
+      ) : null}
+
+      {slot?.state === "delivered" ? (
+        <InfoCard
+          title="Stock information"
+          rows={[
+            ...vehicleRows(slot.salesVehicle.vehicle_details),
+            ["Customer Price", money(slot.salesVehicle.actual_price)],
+            ["Discount", money(slot.salesVehicle.discount_amount)],
+            ["Delivered on", formatShortDay(slot.salesVehicle.created_at)],
+          ]}
+        />
+      ) : slot?.state === "pending" ? (
+        <InfoCard
+          title="Pending approval"
+          rows={[
+            ...vehicleRows(slot.request.vehicle_details),
+            ["Customer Price", money(slot.line.unit_price)],
+            ["Discount", money(slot.line.discount_per_unit ?? 0)],
+            [
+              "Registration Number",
+              slot.request.registration_data?.registration_number ||
+                "Not recorded",
+            ],
+            ["Sales Person", slot.request.sales_person_name],
+            ["Sales Date", slot.request.sales_date],
+          ]}
+        />
+      ) : slot && !approved ? (
+        <Text fontSize="$3" color="$secondaryText">
+          Stock can be assigned once the booking is approved.
+        </Text>
+      ) : slot ? (
+        <AssignUnit
+          key={slot.key}
+          inquiryId={inquiryId}
+          dealerId={inquiry.dealer?.id ?? inquiry.dealer}
+          line={slot.line}
+          canAssign={can("sales", "add")}
+          onDone={reload}
+        />
+      ) : null}
+
+      {sale ? (
+        <UserDetailCard title="Accessories & Documents">
+          {accessories.length > 0 ? (
+            accessories.map((a) => (
+              <Text key={a.id} fontSize="$3" color="$color">
+                {a.sparepart_name ?? `Accessory #${a.id}`}
+                {a.part_code ? ` (${a.part_code})` : ""}
+              </Text>
+            ))
+          ) : (
+            <Text fontSize="$3" color="$secondaryText">
+              No accessories assigned
+            </Text>
+          )}
+          <DeliverySheetButton saleId={sale.id} name={inquiry.inq_no} />
+        </UserDetailCard>
+      ) : null}
+    </YStack>
+  );
+}
+
+const vehicleRows = (details: any): [string, string][] => [
+  ["Vehicle", dash(details?.vehicle_name)],
+  ["Variant", dash(details?.variant)],
+  ["Color", dash(details?.color)],
+  ["Chassis No", dash(details?.chassis_number)],
+  ["Manufacturing Year", dash(details?.manufacturing_year)],
+  ["Vehicle Type", dash(details?.vehicle_type)],
+];
+
+function DeliverySheetButton({
+  saleId,
+  name,
+}: {
+  saleId: number;
+  name?: string | null;
+}) {
+  const [loading, setLoading] = useState(false);
+  const download = async () => {
+    setLoading(true);
+    const res = await downloadAndShareFile(
+      `/crm/sales/${saleId}/download-delivery-sheet-pdf/`,
+      pdfName("delivery_sheet", name ?? saleId),
+    );
+    setLoading(false);
+    if (!res.success) toast.error(res.message || "Failed to load delivery sheet");
+  };
+  return (
+    <ActionButton
+      label="Delivery Sheet"
+      tone="outline"
+      loading={loading}
+      onPress={download}
+    />
+  );
+}
+
+function AssignUnit({
+  inquiryId,
+  dealerId,
+  line,
+  canAssign,
+  onDone,
+}: {
+  inquiryId: string;
+  dealerId: number | null;
+  line: any;
+  canAssign: boolean;
+  onDone: () => void;
+}) {
+  // Stock matching this unit's booked spec only.
+  const stock = useLoad(async () => {
+    if (!dealerId || line.vehicle == null) return [];
+    const page = await crmApi.list<any>("/available-dealer-stock/", {
+      status: "STOCK",
+      dealer_id: dealerId,
+      dms_vehicle: line.vehicle,
+    });
+    return page.results;
+  }, `${dealerId}-${line.vehicle}`);
+
   const [spareParts, setSpareParts] = useState<MasterSparePart[]>([]);
-  const [selectedStockId, setSelectedStockId] = useState("");
-  const [generated, setGenerated] = useState(false);
-  const [rows, setRows] = useState<{ rowId: number; sparepart: string }[]>([
-    { rowId: 1, sparepart: "" },
-  ]);
-  const [salesPersonId, setSalesPersonId] = useState("");
-  const [salesDate, setSalesDate] = useState(() => toDateValue(new Date()));
-  const [dateOpen, setDateOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [stockId, setStockId] = useState("");
+  const [rows, setRows] = useState([{ rowId: 1, sparepart: "" }]);
   const rowCounter = useRef(1);
-
+  const [salesPersonId, setSalesPersonId] = useState("");
+  const [salesDate, setSalesDate] = useState(() => formatDateValue(new Date()));
+  const [registration, setRegistration] = useState(() => emptyRegistration());
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const employees = useEmployees(true);
-
-  // Dealer + deal_vehicle are what the backend filters stock by (server-side).
-  useEffect(() => {
-    const dealer = customer.dealer;
-    const dealVehicle = customer.deal_vehicle;
-    if (!dealer || dealVehicle == null) return;
-    let active = true;
-    setStocksLoading(true);
-    customerApi
-      .fetchAvailableDealerStock(dealer, dealVehicle)
-      .then((res) => {
-        if (active && res.success && res.data) setStocks(res.data);
-      })
-      .finally(() => {
-        if (active) setStocksLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [customer.dealer, customer.deal_vehicle]);
 
   useEffect(() => {
     let active = true;
@@ -812,367 +1068,191 @@ export function StockSalesView({
     };
   }, []);
 
-  const showGenerated =
-    generated || isStockAlreadyAssigned || isPendingApproval;
+  const selected = (stock.data ?? []).find((s) => String(s.id) === stockId);
+  const vehicle = selected?.dms_vehicle;
+  const price = vehicle?.vehicle_price?.[0];
 
-  const activeStockId: number | null = isPendingApproval
-    ? (latestAssignment?.dealer_stock_vehicle ?? null)
-    : generated
-      ? numberOrNull(selectedStockId)
-      : (salesRecord?.dealer_stock_vehicle ?? null);
-
-  const activeStock =
-    activeStockId != null
-      ? (stocks.find((s) => s.id === activeStockId) ?? null)
-      : null;
-
-  const stockLabel = (s: DealerStockItem): string => {
-    const type = (
-      s.vehicle_type ||
-      s.dms_vehicle?.vehicle_type ||
-      ""
-    ).toUpperCase();
+  const stockOptions: DropdownOption[] = (stock.data ?? []).map((s) => {
+    const type = (s.vehicle_type || s.dms_vehicle?.vehicle_type || "").toUpperCase();
     const id =
       type === "EV" ? s.frame_no || s.chassis_no : s.chassis_no || s.frame_no;
-    return id || `Stock #${s.id}`;
-  };
-
-  const stockOptions: DropdownOption[] = stocks.map((s) => ({
-    label: stockLabel(s),
-    value: String(s.id),
-  }));
-  // A reserved/assigned stock is no longer status=STOCK, so it drops out of the
-  // list; synthesise its option so the locked picker still shows an identifier.
-  if (activeStockId != null && !stocks.some((s) => s.id === activeStockId)) {
-    stockOptions.unshift({
-      label: `Stock #${activeStockId}`,
-      value: String(activeStockId),
-    });
-  }
-
-  const sparePartOptions: DropdownOption[] = spareParts.map((sp) => ({
-    label: `${sp.name} | ${sp.part_code}`,
-    value: String(sp.id),
-  }));
-
-  const dealAmount = numberOrNull(customer.deal_amount);
-  const bookingAmount = numberOrNull(customer.booking_amount) ?? 0;
-  const approvedDiscount =
-    discounts.items.find((d) => d.status === "approved") ?? null;
-  const discountAmount = approvedDiscount
-    ? approvedDiscount.given_discount_amount ||
-      approvedDiscount.requested_discount_amount ||
-      0
-    : null;
-  const pendingPayable =
-    dealAmount == null
-      ? null
-      : dealAmount - (discountAmount ?? 0) - bookingAmount;
-
-  const stockDetails = isStockAlreadyAssigned
-    ? salesRecord?.vehicle_details
-    : latestAssignment?.vehicle_details;
-  const stockActualPrice = isStockAlreadyAssigned
-    ? salesRecord?.actual_price
-    : dealAmount;
-  const stockDiscountAmount = isStockAlreadyAssigned
-    ? salesRecord?.discount_amount
-    : discountAmount;
-  const stockPayable = isStockAlreadyAssigned
-    ? (salesRecord?.sold_price ?? 0) - bookingAmount
-    : pendingPayable;
-
-  const stockInfoItems: { label: string; value: string }[] =
-    isStockAlreadyAssigned || isPendingApproval
-      ? stockDetails
-        ? [
-            { label: "Vehicle", value: stockDetails.vehicle_name ?? "—" },
-            { label: "Variant", value: stockDetails.variant ?? "—" },
-            { label: "Color", value: stockDetails.color ?? "—" },
-            { label: "Chassis No", value: stockDetails.chassis_number ?? "—" },
-            {
-              label: "Manufacturing Year",
-              value: stockDetails.manufacturing_year ?? "—",
-            },
-            { label: "Vehicle Type", value: stockDetails.vehicle_type ?? "—" },
-            { label: "Customer Price", value: money(stockActualPrice) },
-            { label: "Discount", value: `- ${money(stockDiscountAmount)}` },
-            ...(bookingAmount > 0
-              ? [{ label: "Booking Paid", value: `- ${money(bookingAmount)}` }]
-              : []),
-            { label: "Payable", value: money(stockPayable) },
-          ]
-        : []
-      : (() => {
-          if (!activeStock) return [];
-          const dv = activeStock.dms_vehicle;
-          const price = dv?.vehicle_price?.[0] ?? null;
-          return [
-            { label: "Vehicle", value: dv?.vehicle?.name ?? "—" },
-            { label: "Variant", value: dv?.variant?.name ?? "—" },
-            { label: "Color", value: dv?.color?.name ?? "—" },
-            {
-              label: "Manufacturing Year",
-              value: dv?.manufacturing_year
-                ? String(dv.manufacturing_year)
-                : "—",
-            },
-            {
-              label: "Vehicle Type",
-              value: dv?.vehicle_type ?? activeStock.vehicle_type ?? "—",
-            },
-            { label: "Dealer Price", value: money(price?.dealer_price) },
-            { label: "Customer Price", value: money(price?.customer_price) },
-            { label: "Deal Amount", value: money(dealAmount) },
-            ...(approvedDiscount
-              ? [{ label: "Discount", value: `- ${money(discountAmount)}` }]
-              : []),
-            ...(bookingAmount > 0
-              ? [{ label: "Booking Paid", value: `- ${money(bookingAmount)}` }]
-              : []),
-            ...(dealAmount != null
-              ? [{ label: "Payable", value: money(pendingPayable) }]
-              : []),
-          ];
-        })();
-
-  const addRow = () =>
-    setRows((prev) => [
-      ...prev,
-      { rowId: ++rowCounter.current, sparepart: "" },
-    ]);
-  const removeRow = (rowId: number) =>
-    setRows((prev) =>
-      prev.length > 1 ? prev.filter((r) => r.rowId !== rowId) : prev,
-    );
-  const updateRow = (rowId: number, sparepart: string) =>
-    setRows((prev) =>
-      prev.map((r) => (r.rowId === rowId ? { ...r, sparepart } : r)),
-    );
+    return { value: String(s.id), label: id || `Stock #${s.id}` };
+  });
 
   const submit = () => {
-    if (activeStockId == null) {
-      toast.error("Select a stock");
-      return;
-    }
-    if (!salesPersonId) {
-      toast.error("Select a sales person");
-      return;
+    if (!stockId) return toast.error("Select a stock");
+    if (!salesPersonId) return toast.error("Select a sales person");
+    if (showRegistration) {
+      const problem = registrationError(registration);
+      if (problem) return toast.error(problem);
     }
     setConfirmOpen(true);
   };
 
   const confirm = async () => {
-    if (activeStockId == null || !salesPersonId) return;
     setSubmitting(true);
     try {
-      await dispatch(
-        submitSalesAssignment({
-          inquiryId,
-          payload: {
-            inquiry: Number(inquiryId),
-            dealer_stock_vehicle: activeStockId,
-            sales_person: Number(salesPersonId),
-            sales_date: salesDate,
-            ...(approvedDiscount
-              ? { discount_request: approvedDiscount.id }
-              : {}),
-          },
-          sparepartIds: rows
-            .map((r) => Number(r.sparepart))
-            .filter((id) => !Number.isNaN(id) && id > 0),
-        }),
-      ).unwrap();
-      toast.success("Sales assignment submitted — pending approval");
+      // No discount_request: the unit's discount comes from its booking line.
+      await crmApi.send("/crm/sales-assignment-request/", {
+        inquiry: Number(inquiryId),
+        dealer_stock_vehicle: Number(stockId),
+        sales_person: Number(salesPersonId),
+        sales_date: salesDate,
+        deal_line_item: line.id,
+        ...(showRegistration
+          ? {
+              registration_info: JSON.stringify(registrationBody(registration)),
+            }
+          : {}),
+      });
+      // The request's `accessories` field takes dealer inventory, not spare
+      // parts, so these are saved separately once the request has succeeded.
+      const results = await Promise.allSettled(
+        rows
+          .filter((r) => r.sparepart)
+          .map((r) =>
+            crmApi.send("/crm/sales-accessory/", {
+              inquiry: Number(inquiryId),
+              sparepart: Number(r.sparepart),
+            }),
+          ),
+      );
+      const failed = results.filter((r) => r.status === "rejected").length;
+      if (failed) {
+        toast.error(
+          `Assignment submitted, but ${failed} accessory(ies) could not be saved`,
+        );
+      } else {
+        toast.success("Sales assignment submitted — pending approval");
+      }
       setConfirmOpen(false);
-    } catch (error) {
-      toast.error(errorText(error, "Failed to submit sales assignment"));
+      onDone();
+    } catch (e) {
+      setConfirmOpen(false);
+      toast.error(apiError(e, "Failed to submit sales assignment"));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const coreLoading =
-    (!sale.loaded && !sale.error) || (!assignment.loaded && !assignment.error);
-  if (coreLoading) {
-    return (
-      <YStack paddingVertical="$10" alignItems="center">
-        <ActivityIndicator size="large" color="#888" />
-      </YStack>
-    );
-  }
-
   return (
     <YStack gap="$3">
-      <UserDetailCard title="Delivery Stock">
-        <Dropdown
-          placeholder={stocksLoading ? "Loading stock..." : "Select stock"}
-          options={stockOptions}
-          value={String(activeStockId ?? "")}
-          onChange={setSelectedStockId}
-          disabled={isStockAlreadyAssigned || isPendingApproval || stocksLoading}
+      <Dropdown
+        label="Delivery Stock"
+        required
+        placeholder={stock.data ? "Select stock" : "Loading stock..."}
+        options={stockOptions}
+        value={stockId}
+        onChange={setStockId}
+        loading={!stock.data && !stock.error}
+      />
+      {stock.error ? (
+        <LoadState error={stock.error} onRetry={stock.reload} />
+      ) : stock.data && !stock.data.length ? (
+        <Text fontSize="$3" color="$secondaryText">
+          No stock matches{" "}
+          {[line.vehicle_name, line.variant_name, line.color_name, line.manufacturing_year]
+            .filter(Boolean)
+            .join(" · ")}
+          .
+        </Text>
+      ) : null}
+
+      {selected ? (
+        <InfoCard
+          title="Stock information"
+          rows={[
+            ["Vehicle", vehicle?.vehicle?.name],
+            ["Variant", vehicle?.variant?.name],
+            ["Color", vehicle?.color?.name],
+            ["Manufacturing Year", vehicle?.manufacturing_year],
+            ["Vehicle Type", vehicle?.vehicle_type ?? selected.vehicle_type],
+            ["Dealer Price", money(price?.dealer_price)],
+            ["Customer Price", money(price?.customer_price ?? line.unit_price)],
+            ...(line.discount_per_unit
+              ? ([["Discount", `- ${money(line.discount_per_unit)}`]] as [string, string][])
+              : []),
+          ]}
         />
-        {!isStockAlreadyAssigned && !isPendingApproval ? (
-          <Button
-            height={48}
-            backgroundColor="$primary"
-            borderRadius={12}
-            disabled={!selectedStockId}
-            opacity={selectedStockId ? 1 : 0.5}
-            marginTop="$2"
-            pressStyle={{ opacity: 0.8 }}
-            onPress={() => setGenerated(true)}
+      ) : null}
+
+      <UserDetailCard title="Assign Accessories">
+        <YStack gap="$2">
+          {rows.map((row) => (
+            <XStack key={row.rowId} gap="$2" alignItems="center">
+              <YStack flex={1}>
+                <Dropdown
+                  placeholder="Select spare part"
+                  options={spareParts.map((sp) => ({
+                    label: `${sp.name} | ${sp.part_code}`,
+                    value: String(sp.id),
+                  }))}
+                  value={row.sparepart}
+                  onChange={(value) =>
+                    setRows((prev) =>
+                      prev.map((r) =>
+                        r.rowId === row.rowId ? { ...r, sparepart: value } : r,
+                      ),
+                    )
+                  }
+                />
+              </YStack>
+              <TouchableOpacity
+                disabled={rows.length === 1}
+                onPress={() =>
+                  setRows((prev) => prev.filter((r) => r.rowId !== row.rowId))
+                }
+                hitSlop={8}
+              >
+                <Text
+                  color={rows.length === 1 ? "$secondaryText" : "$error"}
+                  fontWeight="600"
+                >
+                  Remove
+                </Text>
+              </TouchableOpacity>
+            </XStack>
+          ))}
+          <TouchableOpacity
+            onPress={() =>
+              setRows((prev) => [
+                ...prev,
+                { rowId: ++rowCounter.current, sparepart: "" },
+              ])
+            }
           >
-            <Text color="white" fontWeight="600">
-              Generate
+            <Text color="$primary" fontWeight="600">
+              + Add Row
             </Text>
-          </Button>
-        ) : null}
+          </TouchableOpacity>
+        </YStack>
       </UserDetailCard>
 
-      {isPendingApproval ? (
-        <UserDetailCard
-          title="Sales assignment pending approval"
-          rows={[
-            {
-              label: "Sales Person",
-              value: latestAssignment?.sales_person_name ?? "—",
-            },
-            { label: "Sales Date", value: latestAssignment?.sales_date ?? "—" },
-            {
-              label: "Status",
-              value: latestAssignment?.status_display ?? "Pending",
-            },
-          ]}
-        />
-      ) : rejectedAssignment ? (
-        <UserDetailCard
-          title="Previous sales assignment rejected"
-          rows={[
-            {
-              label: "Reason",
-              value: rejectedAssignment.rejection_reason ?? "—",
-            },
-          ]}
-        />
+      <TouchableOpacity onPress={() => setShowRegistration((v) => !v)}>
+        <Text color="$primary" fontWeight="600">
+          {showRegistration ? "Remove registration" : "+ Record registration (optional)"}
+        </Text>
+      </TouchableOpacity>
+      {showRegistration ? (
+        <RegistrationFields value={registration} onChange={setRegistration} />
       ) : null}
 
-      {showGenerated ? (
-        <UserDetailCard title="Stock Information" rows={stockInfoItems} />
-      ) : null}
+      <Dropdown
+        label="Sales Person"
+        required
+        placeholder={employees.loading ? "Loading..." : "Select sales person"}
+        options={employees.options}
+        value={salesPersonId}
+        onChange={setSalesPersonId}
+        disabled={employees.loading}
+        loading={employees.loading}
+        loadingMore={employees.loadingMore}
+        onEndReached={employees.loadMore}
+      />
+      <DateField label="Sales Date" value={salesDate} onChange={setSalesDate} />
 
-      {showGenerated && isStockAlreadyAssigned ? (
-        <UserDetailCard title="Accessories & Documents">
-          {accessories.loaded && accessories.items.length > 0 ? (
-            accessories.items.map((a) => (
-              <Text key={a.id} fontSize="$3" color="$color">
-                {a.sparepart_name ?? `Accessory #${a.id}`}
-                {a.part_code ? ` (${a.part_code})` : ""}
-              </Text>
-            ))
-          ) : (
-            <Text fontSize="$3" color="$secondaryText">
-              No accessories assigned
-            </Text>
-          )}
-          {/* shortcut: the delivery-sheet PDF is auth-protected and this app has no
-              file-system/sharing module, so it can only be viewed from the web CRM. */}
-          <Text fontSize="$2" color="$secondaryText" marginTop="$2">
-            Delivery sheet PDF: view on the web CRM.
-          </Text>
-        </UserDetailCard>
-      ) : null}
-
-      {showGenerated && !isPendingApproval && !isStockAlreadyAssigned ? (
-        <UserDetailCard title="Assign Accessories">
-          <YStack gap="$2">
-            {rows.map((row) => (
-              <XStack key={row.rowId} gap="$2" alignItems="center">
-                <YStack flex={1}>
-                  <Dropdown
-                    placeholder="Select spare part"
-                    options={sparePartOptions}
-                    value={row.sparepart}
-                    onChange={(v) => updateRow(row.rowId, v)}
-                  />
-                </YStack>
-                <TouchableOpacity
-                  disabled={rows.length === 1}
-                  onPress={() => removeRow(row.rowId)}
-                  hitSlop={8}
-                >
-                  <Text
-                    color={rows.length === 1 ? "$secondaryText" : "$error"}
-                    fontWeight="600"
-                  >
-                    Remove
-                  </Text>
-                </TouchableOpacity>
-              </XStack>
-            ))}
-            <TouchableOpacity onPress={addRow}>
-              <Text color="$primary" fontWeight="600">
-                + Add Row
-              </Text>
-            </TouchableOpacity>
-          </YStack>
-        </UserDetailCard>
-      ) : null}
-
-      {showGenerated && !isPendingApproval && !isStockAlreadyAssigned ? (
-        <YStack gap="$3">
-          <Dropdown
-            label="Sales Person"
-            required
-            placeholder={
-              employees.loading ? "Loading..." : "Select sales person"
-            }
-            options={employees.options}
-            value={salesPersonId}
-            onChange={setSalesPersonId}
-            disabled={employees.loading}
-            loading={employees.loading}
-            loadingMore={employees.loadingMore}
-            onEndReached={employees.loadMore}
-          />
-
-          <YStack gap="$2">
-            <Text fontSize="$3" fontWeight="500" color="$color">
-              Sales Date
-            </Text>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setDateOpen(true)}
-            >
-              <YStack pointerEvents="none">
-                <AppInput placeholder="Select sales date" value={salesDate} />
-              </YStack>
-            </TouchableOpacity>
-            <DatePicker
-              visible={dateOpen}
-              selectedDate={salesDate ? new Date(salesDate) : null}
-              onClose={() => setDateOpen(false)}
-              onDateSelect={(d) => {
-                setSalesDate(toDateValue(d));
-                setDateOpen(false);
-              }}
-            />
-          </YStack>
-
-          <Button
-            height={48}
-            backgroundColor="$primary"
-            borderRadius={12}
-            disabled={submitting}
-            opacity={submitting ? 0.5 : 1}
-            pressStyle={{ opacity: 0.8 }}
-            onPress={submit}
-          >
-            <Text color="white" fontWeight="600">
-              Assign Stock
-            </Text>
-          </Button>
-        </YStack>
+      {canAssign ? (
+        <ActionButton label="Assign Stock" loading={submitting} onPress={submit} />
       ) : null}
 
       <GenericModal
@@ -1180,8 +1260,8 @@ export function StockSalesView({
         variant="confirmCancel"
         title="Assign Stock"
         description={
-          approvedDiscount
-            ? `This inquiry has an approved discount of ${money(discountAmount)}. It will be applied to this sale.`
+          line.discount_per_unit
+            ? `This unit has an approved discount of ${money(line.discount_per_unit)}. It will be applied to this sale.`
             : "This submits the stock assignment for approval."
         }
         confirmText="Assign Stock"

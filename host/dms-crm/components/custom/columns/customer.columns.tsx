@@ -240,7 +240,11 @@ export const getCustomerColumns = (onPress: (id: string) => void): Column[] => [
     width: 150,
     render: (value: any) =>
       value ? (
-        <Badge label={String(value)} size="sm" variant={statusBadgeVariant(String(value))} />
+        <Badge
+          label={String(value).charAt(0).toUpperCase() + String(value).slice(1)}
+          size="sm"
+          variant={statusBadgeVariant(String(value))}
+        />
       ) : (
         textCell(value)
       ),
@@ -254,16 +258,5 @@ export const getCustomerColumns = (onPress: (id: string) => void): Column[] => [
     sortable: true,
     width: 150,
     render: textCell,
-  },
-  {
-    id: "is_converted_to_deal",
-    label: "Converted",
-    accessor: "is_converted_to_deal",
-    sortable: true,
-    width: 100,
-    render: (value: any) => {
-      const isConverted = value === true || value === "true" || value === 1;
-      return <Text numberOfLines={1}>{isConverted ? "Yes" : "No"}</Text>;
-    },
   },
 ];

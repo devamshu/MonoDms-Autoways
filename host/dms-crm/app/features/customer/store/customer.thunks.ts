@@ -6,11 +6,9 @@ import {
   AddCustomerPayload,
   AddCustomerPhonePayload,
   BookInquiryPayload,
-  ConvertToDealPayload,
   CreateDealStatusPayload,
   CreatePaymentPayload,
   CreateQuotationPayload,
-  CreateSalesAssignmentRequestPayload,
   CreateTestDrivePayload,
   Customer,
   CustomerFormData,
@@ -175,23 +173,6 @@ export const reviewInquiry = createAsyncThunk<
   }
 });
 
-export const revertInquiryStage = createAsyncThunk<
-  InquiryActionEnvelope | undefined,
-  { inquiryId: string | number },
-  { rejectValue: string }
->("customer/revertInquiryStage", async ({ inquiryId }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.revertInquiryStage(inquiryId);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
-    }
-    return rejectWithValue(response.message || "Failed to revert stage");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
-
 export const requestInquiryClosure = createAsyncThunk<
   InquiryActionEnvelope | undefined,
   { inquiryId: string | number },
@@ -243,23 +224,6 @@ export const cancelInquiryKindChange = createAsyncThunk<
   }
 });
 
-export const convertInquiry = createAsyncThunk<
-  InquiryActionEnvelope | undefined,
-  { inquiryId: string | number; payload: ConvertToDealPayload },
-  { rejectValue: string }
->("customer/convertInquiry", async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.convertInquiry(inquiryId, payload);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
-    }
-    return rejectWithValue(response.message || "Failed to convert to deal");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
-
 // Flattens the booking payload into multipart the way the web's `toFormData`
 // does: files go through as RN `{uri,name,type}` objects, exchange vehicles as
 // `exchange_vehicles[i][field]`.
@@ -269,6 +233,7 @@ function buildBookFormData(payload: BookInquiryPayload): FormData {
     if (value === undefined || value === null || value === "") return;
     fd.append(key, String(value));
   };
+  append("line_items", payload.line_items);
   append("deal_amount", payload.deal_amount);
   append("booking_amount", payload.booking_amount);
   append("credit_period_days", payload.credit_period_days);
@@ -479,43 +444,6 @@ export const createInquiryQuotation = createAsyncThunk<
       return { inquiryId };
     }
     return rejectWithValue(response.message || "Failed to create quotation");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
-
-// "Assign Stock": saves each accessory row, then raises the sales-assignment
-// request. Mirrors the web submitAssignStock ordering (accessories first).
-export const submitSalesAssignment = createAsyncThunk<
-  { inquiryId: string | number },
-  {
-    inquiryId: string | number;
-    payload: CreateSalesAssignmentRequestPayload;
-    sparepartIds: number[];
-  },
-  { rejectValue: string }
->("customer/submitSalesAssignment", async ({ inquiryId, payload, sparepartIds }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    await Promise.all(
-      sparepartIds.map((sparepart) =>
-        customerApi.createSalesAccessory({
-          inquiry: Number(inquiryId),
-          sparepart,
-        }),
-      ),
-    );
-
-    const response = await customerApi.createSalesAssignmentRequest(payload);
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "salesAccessories" }));
-      dispatch(fetchInquiryResource({ inquiryId, key: "salesAssignment" }));
-      dispatch(fetchInquiryResource({ inquiryId, key: "salesRecord" }));
-      refetchCustomerList(getState, dispatch);
-      return { inquiryId };
-    }
-    return rejectWithValue(
-      response.message || "Failed to submit sales assignment",
-    );
   } catch (error) {
     return rejectWithValue(getErrorMessage(error));
   }

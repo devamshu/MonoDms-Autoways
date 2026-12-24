@@ -2,6 +2,8 @@ import { useAppDispatch, useAppSelector } from "@/app/features/hooks";
 import { useSlideOpen } from "@/components/auth/slideOpen";
 import { ScreenScrollView } from "@/components/workspace/screen-scroll-view";
 import { CustomerActionScreen } from "@/host/dms-crm/app/customer/viewDetail/CustomerActionScreen";
+import { useCrmPermissions } from "@/host/dms-crm/app/features/crm/permissions";
+import { NoAccess } from "@/host/dms-crm/components/custom/crm/noAccess";
 import { fetchCustomers } from "@/host/dms-crm/app/features/customer/store/customer.thunks";
 import { getCustomerColumns } from "@/host/dms-crm/components/custom/columns/customer.columns";
 import { useFilters } from "@/host/dms-crm/components/custom/filter/filterContext";
@@ -23,6 +25,7 @@ export default function CustomersScreen() {
   const { activeFilters } = useFilters();
   const { open } = useSlideOpen();
   const tableRef = useRef<any>(null);
+  const { can } = useCrmPermissions();
 
   const handleCustomerPress = useCallback(
     (id: string) => {
@@ -75,6 +78,8 @@ export default function CustomersScreen() {
     previousFiltersJson.current = json;
     tableRef.current?.refresh();
   }, [activeFilters]);
+
+  if (!can("inquiry", "view")) return <NoAccess />;
 
   return (
     <YStack flex={1} backgroundColor="$background">
