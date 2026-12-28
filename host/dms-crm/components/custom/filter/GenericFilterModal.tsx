@@ -11,10 +11,13 @@ import React, {
 import { Pressable, Text, View } from "react-native";
 import { XStack, YStack, useTheme } from "tamagui";
 import { Button as Custom } from "../buttons/button";
+import { DateField } from "../crm/fields";
 import { BottomDrawer } from "../drawer";
 import { Dropdown } from "../dropdown";
 import { AppInput } from "../input";
 import { FilterField } from "./filter";
+import type { ViewGroup } from "./filterContext";
+import { ViewOptions } from "./viewOptions";
 import { SearchSelectSheet } from "./SearchSelectSheet";
 
 interface GenericFilterModalProps {
@@ -26,6 +29,7 @@ interface GenericFilterModalProps {
   onApply: (filters: Record<string, any>) => void;
   onReset: () => void;
   drawerHeight?: number;
+  views?: ViewGroup[];
 }
 
 export const GenericFilterModal = memo(
@@ -38,7 +42,9 @@ export const GenericFilterModal = memo(
     onApply,
     onReset,
     drawerHeight = 80,
+    views = [],
   }: GenericFilterModalProps) => {
+    const [viewDraft, setViewDraft] = useState<Record<string, string>>({});
     const theme = useTheme();
     const [localFilters, setLocalFilters] = useState<Record<string, any>>({});
     const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
@@ -88,6 +94,7 @@ export const GenericFilterModal = memo(
       if (visible) {
         // Start with current applied filters (initialValues)
         setLocalFilters({ ...initialValues });
+        setViewDraft({});
       }
     }, [visible, initialValues]);
 
@@ -201,15 +208,24 @@ export const GenericFilterModal = memo(
       setLocalFilters((prev) => ({ ...prev, [id]: value }));
     }, []);
 
-    const handleApply = useCallback(() => {
-      onApply(localFilters);
-      onClose();
-    }, [localFilters, onApply, onClose]);
+    const changedViews = views.filter(
+      (view) => (viewDraft[view.id] ?? view.value) !== view.value,
+    );
+    const resetting = changedViews.some((view) => view.resetsFilters);
 
-    const handleReset = useCallback(() => {
-      onReset();
+    const handleApply = () => {
+      if (!resetting) onApply(localFilters);
+      changedViews.forEach((view) => view.onChange(viewDraft[view.id]));
       onClose();
-    }, [onReset, onClose]);
+    };
+
+    const handleReset = () => {
+      onReset();
+      views
+        .filter((view) => view.value !== view.defaultValue)
+        .forEach((view) => view.onChange(view.defaultValue));
+      onClose();
+    };
 
     const getVisibleFields = useCallback((): FilterField[] => {
       return fields.filter((field) => {
@@ -289,11 +305,6 @@ export const GenericFilterModal = memo(
                             : themeColors.inputBorderColor
                       }
                       opacity={field.disabled ? 0.45 : pressed ? 0.85 : 1}
-                      shadowColor="$black"
-                      shadowOffset={{ width: 0, height: 4 }}
-                      shadowOpacity={0.05}
-                      shadowRadius={3.84}
-                      elevation={5}
                     >
                       <Text
                         style={{
@@ -443,35 +454,28 @@ export const GenericFilterModal = memo(
               </YStack>
             );
 
+          case "date":
+            return (
+              <DateField
+                label=""
+                value={value || ""}
+                onChange={(day) => handleChange(field.id, day)}
+              />
+            );
+
           case "date-range":
             return (
               <YStack gap="$2">
-                <Text style={{ color: themeColors.secondaryText, fontSize: 12 }}>
-                  From Date
-                </Text>
-                <AppInput
-                  placeholder="YYYY-MM-DD"
-                  value={value?.from || ""}
-                  onChangeText={(text) =>
-                    handleChange(field.id, { ...value, from: text })
-                  }
-                />
-                <Text
-                  style={{
-                    color: themeColors.secondaryText,
-                    fontSize: 12,
-                    marginTop: 8,
-                  }}
-                >
-                  To Date
-                </Text>
-                <AppInput
-                  placeholder="YYYY-MM-DD"
-                  value={value?.to || ""}
-                  onChangeText={(text) =>
-                    handleChange(field.id, { ...value, to: text })
-                  }
-                />
+                {(["from", "to"] as const).map((end) => (
+                  <DateField
+                    key={end}
+                    label={end === "from" ? "From Date" : "To Date"}
+                    value={value?.[end] || ""}
+                    onChange={(day) =>
+                      handleChange(field.id, { ...value, [end]: day })
+                    }
+                  />
+                ))}
               </YStack>
             );
 
@@ -512,27 +516,24 @@ export const GenericFilterModal = memo(
 
     const visibleFields = useMemo(() => getVisibleFields(), [getVisibleFields]);
 
-    const StickyButtons = useCallback(
-      () => (
-        <XStack gap="$3">
-          <Custom
-            flex={1}
-            size="$4"
-            buttonVariant="ghost"
-            onPress={handleReset}
-            icon={<RotateCcw size={18} />}
-            buttonText="Reset"
-          />
-          <Custom
-            flex={1}
-            size="$4"
-            buttonVariant="primary"
-            onPress={handleApply}
-            buttonText="Apply"
-          />
-        </XStack>
-      ),
-      [handleReset, handleApply],
+    const stickyButtons = (
+      <XStack gap="$3">
+        <Custom
+          flex={1}
+          size="$4"
+          buttonVariant="ghost"
+          onPress={handleReset}
+          icon={<RotateCcw size={18} />}
+          buttonText="Reset"
+        />
+        <Custom
+          flex={1}
+          size="$4"
+          buttonVariant="primary"
+          onPress={handleApply}
+          buttonText="Apply"
+        />
+      </XStack>
     );
 
     if (!visible) return null;
@@ -546,12 +547,27 @@ export const GenericFilterModal = memo(
           open={visible}
           onOpenChange={onClose}
           headerTitle={title}
-          stickyBottomContent={<StickyButtons />}
+          stickyBottomContent={stickyButtons}
           height={drawerHeight}
           snapToBottom
         >
           <YStack gap="$4">
-            {visibleFields.map((field) => (
+            {views.map((view) => (
+              <ViewOptions
+                key={view.id}
+                group={view}
+                value={viewDraft[view.id] ?? view.value}
+                onChange={(key) =>
+                  setViewDraft((draft) => ({ ...draft, [view.id]: key }))
+                }
+              />
+            ))}
+            {resetting && (
+              <Text style={{ color: theme.secondaryText?.val, fontSize: 12 }}>
+                Apply to see this view and its filters.
+              </Text>
+            )}
+            {(resetting ? [] : visibleFields).map((field) => (
               <YStack key={field.id} gap="$2">
                 <XStack gap="$1" alignItems="center">
                   <Text

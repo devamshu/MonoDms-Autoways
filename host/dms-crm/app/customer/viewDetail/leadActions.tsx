@@ -5,7 +5,7 @@ import {
   useAppDispatch,
   useAppSelector,
 } from "../../../../../app/features/hooks";
-import { Badge } from "../../../components/custom/badge";
+import { StatusBadge } from "../../../components/custom/badge";
 import { ActionButton } from "../../../components/custom/crm/panel";
 import { DatePicker } from "../../../components/custom/datePicker";
 import { AppInput } from "../../../components/custom/input";
@@ -124,11 +124,7 @@ export function LeadFollowups({ customer }: { customer: Customer }) {
             <Text fontWeight="600" color="$color">
               {item.contact_type || "Follow-up"}
             </Text>
-            <Badge
-              label={item.status}
-              size="sm"
-              variant={item.status === "pending" ? "warning" : "default"}
-            />
+            <StatusBadge status={item.status} />
           </XStack>
           <Text fontSize="$2" color="$secondaryText">
             {item.due_date ? formatDate(item.due_date) : "—"}

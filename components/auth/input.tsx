@@ -21,12 +21,7 @@ export const AppInput = forwardRef<any, InputComponentProps>(
         backgroundColor={theme.inputBackground?.val ?? "#fff"}
         flex={flex}
         width={width ?? "100%"}
-        {...(!noShadow && {
-          shadowColor: "$black",
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.05,
-          shadowRadius: 3.84,
-        })}
+        {...(!noShadow && {})}
       >
         <Input
           ref={ref}

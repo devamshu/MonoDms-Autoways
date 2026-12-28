@@ -24,7 +24,6 @@ export function CCDRetailScreen({ moduleId }: CCDRetailScreenProps) {
   );
   const { open } = useSlideOpen();
 
-
   const handleOpenDetail = useCallback(
     (id: string) => {
       open(<CCDRetailDetailScreen id={id} />, "Sales Details");
@@ -73,6 +72,8 @@ export function CCDRetailScreen({ moduleId }: CCDRetailScreenProps) {
   return (
     <YStack flex={1}>
       <TableMain
+        // Its store holds one page; CCD is not released yet.
+        infiniteScroll={false}
         key={moduleId}
         columns={columns}
         data={transformedData}

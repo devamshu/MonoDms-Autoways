@@ -18,12 +18,15 @@ import Sidebar from "@/host/dms-crm/components/custom/sideBar";
 import { SidebarProvider } from "@/host/dms-crm/components/custom/sideBarContext";
 import { ToastProvider } from "@/host/dms-crm/components/custom/toast";
 import { Slot, usePathname, useRouter } from "expo-router";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
 import { YStack } from "tamagui";
 
 const FULLSCREEN_ROUTES = ["/auth", "/modal"];
+
+/** Drawer of a screen that has views but no filter fields. */
+const VIEWS_ONLY = { title: "Filters", fields: [] };
 
 const ROUTE_FILTER_CONFIGS: Record<string, any> = {
   "/users": usersFilterConfig,
@@ -48,6 +51,8 @@ function AppContent() {
     resetFilters,
     clearAllFilters,
     screenFilterConfig,
+    views,
+    registerOpener,
   } = useFilters();
 
   useEffect(() => {
@@ -73,7 +78,13 @@ function AppContent() {
     (pathname === "/followup"
       ? followupFilterConfig
       : ROUTE_FILTER_CONFIGS[pathname]);
-  const shouldShowFilter = !!filterConfig;
+  const shouldShowFilter = !!filterConfig || views.length > 0;
+  const openDrawer = useCallback(
+    () => openFilters(filterConfig ?? VIEWS_ONLY),
+    [openFilters, filterConfig],
+  );
+  useEffect(() => registerOpener(openDrawer), [registerOpener, openDrawer]);
+  const changedViews = views.filter((v) => v.value !== v.defaultValue).length;
   const isFullscreen = FULLSCREEN_ROUTES.some(
     (r) => pathname === r || pathname.startsWith(r + "/"),
   );
@@ -83,8 +94,8 @@ function AppContent() {
       {!isFullscreen && (
         <Navbar
           showFilter={shouldShowFilter}
-          onFilterPress={() => filterConfig && openFilters(filterConfig)}
-          activeFilterCount={activeFilterCount}
+          onFilterPress={openDrawer}
+          activeFilterCount={activeFilterCount + changedViews}
         />
       )}
 
@@ -115,6 +126,7 @@ function AppContent() {
           initialValues={activeFilters}
           onApply={applyFilters}
           onReset={resetFilters}
+          views={views}
         />
       )}
     </YStack>

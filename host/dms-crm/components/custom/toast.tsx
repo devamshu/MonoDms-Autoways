@@ -4,6 +4,7 @@ import { X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Image, TouchableOpacity, View } from "react-native";
 import { Text, XStack, YStack, useTheme } from "tamagui";
+import { softShadow } from "./shadow";
 
 interface ToastOptions {
   message: string;
@@ -136,11 +137,7 @@ const ToastComponent = ({
         paddingVertical="$4"
         backgroundColor={backgroundColor}
         zIndex={1000}
-        shadowColor="$black"
-        shadowOffset={{ width: 0, height: 2 }}
-        shadowOpacity={0.12}
-        shadowRadius={10}
-        elevation={6}
+        {...softShadow}
       >
         <XStack alignItems="center" gap="$3">
           <CircleIcon type={type} />

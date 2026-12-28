@@ -3,7 +3,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { ScrollView, Spinner, Text, XStack, YStack } from "tamagui";
 import { useSlideOpen } from "../../../../../components/auth/slideOpen";
 import { HeroCard, InfoCard } from "../../../components/custom/crm/detail";
-import { Badge } from "../../../components/custom/badge";
+import { Badge, getBadgeVariant } from "../../../components/custom/badge";
 import { UserDetailCard } from "../../../components/custom/users/userDetailCard";
 import { ccdApi } from "../../features/ccd/api/ccd.api";
 import { Followup } from "../../features/ccd/types";
@@ -12,7 +12,6 @@ import {
   completedAt,
   dash,
   describeDue,
-  KIND_VARIANT,
   remarksFor,
   STATUS_BADGE,
   vehicleLines,
@@ -69,7 +68,6 @@ export function FollowupDetailScreen({
         overline={followup.inquiry_name || `Inquiry #${followup.inquiry}`}
         title={followup.contact_type || "Follow-up"}
         caption={[
-          STATUS_BADGE[followup.status].label,
           followup.due_date
             ? `Due ${formatFullDateTime(followup.due_date)}`
             : "",
@@ -179,7 +177,7 @@ function FollowupSummary({ row }: { row: Followup }) {
         {row.inquiry_kind_name ? (
           <Badge
             label={row.inquiry_kind_name}
-            variant={KIND_VARIANT[row.inquiry_kind_name] ?? "default"}
+            variant={getBadgeVariant(row.inquiry_kind_name)}
           />
         ) : (
           "—"

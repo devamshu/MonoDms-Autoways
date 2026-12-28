@@ -494,7 +494,7 @@ export function AddInquiryForm({
                     {existingCCDResponse.call_status && (
                       <Badge
                         label={existingCCDResponse.call_status}
-                        variant="default"
+                        variant="info"
                         size="sm"
                       />
                     )}

@@ -131,6 +131,8 @@ export interface PaginatedResponse<T> {
 export type CustomerListResponse = PaginatedResponse<Customer>;
 
 export interface CustomerListParams {
+  /** Add this page to the rows already held; not sent to the server. */
+  append?: boolean;
   page?: number;
   page_size?: number;
   search?: string;
@@ -502,8 +504,7 @@ export interface DealerStockItem {
     manufacturing_year?: string | number | null;
     vehicle_type?: string | null;
     vehicle_price?:
-      | { dealer_price: number; customer_price: number | null }[]
-      | null;
+      { dealer_price: number; customer_price: number | null }[] | null;
   } | null;
 }
 

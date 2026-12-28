@@ -1,15 +1,27 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ActivityIndicator, Linking, TouchableOpacity } from "react-native";
 import { Download, Plus } from "lucide-react-native";
 import { Button, Text, XStack, YStack } from "tamagui";
 import { toast } from "../../../components/custom/toast";
 import { AppInput } from "../../../components/custom/input";
-import { Dropdown, type DropdownOption } from "../../../components/custom/dropdown";
+import {
+  Dropdown,
+  type DropdownOption,
+} from "../../../components/custom/dropdown";
 import { GenericModal } from "../../../components/custom/model/genericModal";
 import { useEmployees } from "../../../hooks/useEmployees";
 import { customerApi } from "../../features/customer/api/customer.api";
 import { masterApi } from "../../features/master/api/master.api";
-import { useAppDispatch, useAppSelector } from "../../../../../app/features/hooks";
+import {
+  useAppDispatch,
+  useAppSelector,
+} from "../../../../../app/features/hooks";
 import type {
   ActivityItem,
   Customer,
@@ -50,6 +62,7 @@ import {
   registrationError,
   RegistrationFields,
 } from "../../delivery/registration";
+import { StatusBadge } from "../../../components/custom/badge";
 
 const dash = (value: unknown): string => {
   if (value === null || value === undefined || value === "") return "—";
@@ -155,16 +168,26 @@ export function ActivityView({
   inquiryId: string;
   onAdd: () => void;
 }) {
-  const { items, ...state } = useResource<ActivityItem>(inquiryId, "activities");
+  const { items, ...state } = useResource<ActivityItem>(
+    inquiryId,
+    "activities",
+  );
 
   return (
     <YStack gap="$3">
       <AddButton label="Add Activity" onPress={onAdd} />
-      <ResourceList {...state} empty={items.length === 0} emptyText="No activities yet">
+      <ResourceList
+        {...state}
+        empty={items.length === 0}
+        emptyText="No activities yet"
+      >
         {items.map((item) => (
           <UserDetailCard
             key={item.id}
-            title={item.followup_type || (item.is_activity ? "Activity" : "Follow-up")}
+            title={
+              item.followup_type ||
+              (item.is_activity ? "Activity" : "Follow-up")
+            }
             rows={[
               { label: "Date", value: date(item.followup_date) },
               { label: "Time", value: dash(item.time) },
@@ -196,7 +219,11 @@ export function NotesView({
   return (
     <YStack gap="$3">
       <AddButton label="Add Note" onPress={onAdd} />
-      <ResourceList {...state} empty={items.length === 0} emptyText="No notes yet">
+      <ResourceList
+        {...state}
+        empty={items.length === 0}
+        emptyText="No notes yet"
+      >
         {items.map((note) => (
           <UserDetailCard
             key={note.id}
@@ -224,12 +251,19 @@ export function StatusView({
   inquiryId: string;
   onAdd: () => void;
 }) {
-  const { items, ...state } = useResource<DealStatusItem>(inquiryId, "statuses");
+  const { items, ...state } = useResource<DealStatusItem>(
+    inquiryId,
+    "statuses",
+  );
 
   return (
     <YStack gap="$3">
       <AddButton label="Add Deal Status" onPress={onAdd} />
-      <ResourceList {...state} empty={items.length === 0} emptyText="No deal status yet">
+      <ResourceList
+        {...state}
+        empty={items.length === 0}
+        emptyText="No deal status yet"
+      >
         {items.map((item) => (
           <UserDetailCard
             key={item.id}
@@ -267,7 +301,11 @@ export function TestDriveView({
   return (
     <YStack gap="$3">
       <AddButton label="Schedule Test Drive" onPress={onAdd} />
-      <ResourceList {...state} empty={items.length === 0} emptyText="No test drives yet">
+      <ResourceList
+        {...state}
+        empty={items.length === 0}
+        emptyText="No test drives yet"
+      >
         {items.map((drive) => (
           <UserDetailCard
             key={drive.id}
@@ -366,7 +404,11 @@ export function QuotationView({
   return (
     <YStack gap="$3">
       <AddButton label="Add Quotation" onPress={onAdd} />
-      <ResourceList {...state} empty={items.length === 0} emptyText="No quotations yet">
+      <ResourceList
+        {...state}
+        empty={items.length === 0}
+        emptyText="No quotations yet"
+      >
         {items.map((quotation) => {
           const status = quotation.approval_status ?? "";
           const total = (quotation.quotation_vehicles ?? []).reduce(
@@ -374,7 +416,12 @@ export function QuotationView({
             0,
           );
           const rows = [
-            { label: "Status", value: APPROVAL_LABEL[status] ?? dash(status) },
+            {
+              label: "Status",
+              value: (
+                <StatusBadge status={status} label={APPROVAL_LABEL[status]} />
+              ),
+            },
             { label: "Total", value: money(total) },
             { label: "Signatory", value: dash(quotation.signatory_name) },
             { label: "Bank", value: dash(quotation.customer_display_name) },
@@ -384,7 +431,12 @@ export function QuotationView({
             },
             { label: "Created", value: date(quotation.created_at) },
             ...(status === "pending" && quotation.requested_approver_name
-              ? [{ label: "Requested", value: quotation.requested_approver_name }]
+              ? [
+                  {
+                    label: "Requested",
+                    value: quotation.requested_approver_name,
+                  },
+                ]
               : []),
             ...(status === "approved" && quotation.approved_by_name
               ? [{ label: "Approved By", value: quotation.approved_by_name }]
@@ -403,7 +455,12 @@ export function QuotationView({
                 </Text>
                 {(quotation.quotation_vehicles ?? []).map((line) => (
                   <Text key={line.id} fontSize="$3" color="$color">
-                    {[line.vehicle_name, line.variant_name, line.color_name, line.model_year]
+                    {[
+                      line.vehicle_name,
+                      line.variant_name,
+                      line.color_name,
+                      line.model_year,
+                    ]
                       .filter(Boolean)
                       .join(" ") || `Vehicle #${line.id}`}
                     {`  ·  ${money(line.vehicle_price)} × ${line.quantity ?? 1}`}
@@ -473,34 +530,40 @@ export function DocumentView({
   return (
     <YStack gap="$3">
       {onAdd ? <AddButton label="Add Document" onPress={onAdd} /> : null}
-      <ResourceList {...state} empty={items.length === 0} emptyText="No documents yet">
-      {items.map((doc) => {
-        const filename = doc.doc
-          ? doc.doc.split("/").pop() || `Document #${doc.id}`
-          : `Document #${doc.id}`;
-        return (
-          <UserDetailCard
-            key={doc.id}
-            title={filename}
-            rows={[
-              {
-                label: "Type",
-                value: doc.is_sales_document ? "Sales document" : "Document",
-              },
-            ]}
-          >
-            {doc.doc ? (
-              <TouchableOpacity
-                onPress={() => Linking.openURL(String(doc.doc)).catch(() => {})}
-              >
-                <Text fontSize="$3" color="$color" fontWeight="600">
-                  Open document
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </UserDetailCard>
-        );
-      })}
+      <ResourceList
+        {...state}
+        empty={items.length === 0}
+        emptyText="No documents yet"
+      >
+        {items.map((doc) => {
+          const filename = doc.doc
+            ? doc.doc.split("/").pop() || `Document #${doc.id}`
+            : `Document #${doc.id}`;
+          return (
+            <UserDetailCard
+              key={doc.id}
+              title={filename}
+              rows={[
+                {
+                  label: "Type",
+                  value: doc.is_sales_document ? "Sales document" : "Document",
+                },
+              ]}
+            >
+              {doc.doc ? (
+                <TouchableOpacity
+                  onPress={() =>
+                    Linking.openURL(String(doc.doc)).catch(() => {})
+                  }
+                >
+                  <Text fontSize="$3" color="$color" fontWeight="600">
+                    Open document
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </UserDetailCard>
+          );
+        })}
       </ResourceList>
     </YStack>
   );
@@ -682,7 +745,10 @@ export function DiscountView({ inquiryId }: { inquiryId: string }) {
       <UserDetailCard
         title="Discount"
         rows={[
-          { label: "Status", value: status ? statusLabel(status) : "No request" },
+          {
+            label: "Status",
+            value: status ? <StatusBadge status={status} /> : "No request",
+          },
           {
             label: "Requested",
             value: latest ? money(latest.requested_discount_amount) : "—",
@@ -1010,7 +1076,8 @@ function DeliverySheetButton({
       pdfName("delivery_sheet", name ?? saleId),
     );
     setLoading(false);
-    if (!res.success) toast.error(res.message || "Failed to load delivery sheet");
+    if (!res.success)
+      toast.error(res.message || "Failed to load delivery sheet");
   };
   return (
     <ActionButton
@@ -1073,7 +1140,11 @@ function AssignUnit({
   const price = vehicle?.vehicle_price?.[0];
 
   const stockOptions: DropdownOption[] = (stock.data ?? []).map((s) => {
-    const type = (s.vehicle_type || s.dms_vehicle?.vehicle_type || "").toUpperCase();
+    const type = (
+      s.vehicle_type ||
+      s.dms_vehicle?.vehicle_type ||
+      ""
+    ).toUpperCase();
     const id =
       type === "EV" ? s.frame_no || s.chassis_no : s.chassis_no || s.frame_no;
     return { value: String(s.id), label: id || `Stock #${s.id}` };
@@ -1151,7 +1222,12 @@ function AssignUnit({
       ) : stock.data && !stock.data.length ? (
         <Text fontSize="$3" color="$secondaryText">
           No stock matches{" "}
-          {[line.vehicle_name, line.variant_name, line.color_name, line.manufacturing_year]
+          {[
+            line.vehicle_name,
+            line.variant_name,
+            line.color_name,
+            line.manufacturing_year,
+          ]
             .filter(Boolean)
             .join(" · ")}
           .
@@ -1170,7 +1246,10 @@ function AssignUnit({
             ["Dealer Price", money(price?.dealer_price)],
             ["Customer Price", money(price?.customer_price ?? line.unit_price)],
             ...(line.discount_per_unit
-              ? ([["Discount", `- ${money(line.discount_per_unit)}`]] as [string, string][])
+              ? ([["Discount", `- ${money(line.discount_per_unit)}`]] as [
+                  string,
+                  string,
+                ][])
               : []),
           ]}
         />
@@ -1230,7 +1309,9 @@ function AssignUnit({
 
       <TouchableOpacity onPress={() => setShowRegistration((v) => !v)}>
         <Text color="$primary" fontWeight="600">
-          {showRegistration ? "Remove registration" : "+ Record registration (optional)"}
+          {showRegistration
+            ? "Remove registration"
+            : "+ Record registration (optional)"}
         </Text>
       </TouchableOpacity>
       {showRegistration ? (
@@ -1252,7 +1333,11 @@ function AssignUnit({
       <DateField label="Sales Date" value={salesDate} onChange={setSalesDate} />
 
       {canAssign ? (
-        <ActionButton label="Assign Stock" loading={submitting} onPress={submit} />
+        <ActionButton
+          label="Assign Stock"
+          loading={submitting}
+          onPress={submit}
+        />
       ) : null}
 
       <GenericModal

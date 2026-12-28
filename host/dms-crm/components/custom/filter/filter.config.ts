@@ -1,6 +1,7 @@
 import { masterApi } from "../../../app/features/master/api/master.api";
 import { apiClient } from "../../../../../app/services/axios";
 import { crmApi } from "../../../app/features/crm/api";
+import { fetchMyBranches } from "../../../app/features/dashboard/crmDashboard";
 import type { FilterField } from "./filter";
 import { FilterConfigBuilder } from "./filterConfigBuilder";
 
@@ -182,9 +183,7 @@ export const getFollowupFilterConfig = (isAdmin: boolean) => {
       label: "Overdue only",
       type: "select",
       placeholder: "Any",
-      options: [
-        { label: "Overdue pending follow-ups only", value: "true" },
-      ],
+      options: [{ label: "Overdue pending follow-ups only", value: "true" }],
     })
     .addCustomFilter({
       id: "inquiry__id",
@@ -343,4 +342,64 @@ export const deliverySheetFilterConfig = new FilterConfigBuilder(
   .addCustomFilter(brandField)
   .addCustomFilter(dateField("sales_date__gte", "Date From"))
   .addCustomFilter(dateField("sales_date__lte", "Date To"))
+  .build();
+
+const branchSelect: FilterField = {
+  id: "dealer",
+  label: "Branch",
+  type: "select",
+  placeholder: "All branches",
+  optionsLoader: async () => masterOptions(await fetchMyBranches()),
+};
+
+const vehicleSelect: FilterField = {
+  id: "vehicle",
+  label: "Vehicle Model",
+  type: "select",
+  placeholder: "All models",
+  optionsLoader: async () =>
+    masterOptions((await masterApi.fetchVehicles()).data as any),
+};
+
+export const crmDashboardFilterConfig = new FilterConfigBuilder("CRM Dashboard")
+  .addCustomFilter({
+    id: "fiscal_year",
+    label: "Fiscal Year",
+    type: "select",
+    placeholder: "Current fiscal year",
+    optionsLoader: async () =>
+      ((await masterApi.fetchFiscalYears()).data ?? []).map((year: any) => ({
+        label: year.status ? `${year.text} (Active)` : year.text,
+        value: String(year.id),
+      })),
+  })
+  .addCustomFilter(branchSelect)
+  .addCustomFilter(vehicleSelect)
+  .addCustomFilter({ id: "range", label: "Date Range", type: "date-range" })
+  .build();
+
+/** Without a date range the report shows today beside the month to date. */
+export const performanceFilterConfig = new FilterConfigBuilder("Performance")
+  .addCustomFilter({ id: "range", label: "Date Range", type: "date-range" })
+  .addCustomFilter(branchSelect)
+  .addCustomFilter({
+    id: "variant",
+    label: "Variant",
+    type: "select",
+    placeholder: "All variants",
+    optionsLoader: async () =>
+      masterOptions((await masterApi.fetchVariants()).data as any),
+  })
+  .build();
+
+export const analyticsFilterConfig = new FilterConfigBuilder("Analytics")
+  .addCustomFilter(branchSelect)
+  .addCustomFilter({ id: "day", label: "Daily leads on", type: "date" })
+  .addCustomFilter(vehicleSelect)
+  .addCustomFilter({
+    id: "range",
+    label: "Branch leads between",
+    type: "date-range",
+  })
+  .addCustomFilter({ ...brandField, id: "brand", label: "Sales brand" })
   .build();

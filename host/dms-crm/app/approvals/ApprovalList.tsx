@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from "../../../../app/features/hooks";
 import { useSlideOpen } from "../../../../components/auth/slideOpen";
 import { ScreenScrollView } from "../../../../components/workspace/screen-scroll-view";
 import { Badge, getBadgeVariant } from "../../components/custom/badge";
+import { appendRows } from "../../components/custom/table/appendRows";
 import { buildTableApiParams } from "../../components/custom/table/buildFetchParams";
 import {
   TableMain,
@@ -77,12 +78,17 @@ export function ApprovalList({
           total = page.count;
         }
         if (current !== request.current) return;
-        setRows(results);
+        setRows((shown) =>
+          params.page > 1 ? appendRows(shown, results) : results,
+        );
         setCount(total);
       } catch (e) {
         if (current !== request.current) return;
-        setRows([]);
-        setCount(0);
+        // A failed further page leaves the loaded rows in place.
+        if (params.page === 1) {
+          setRows([]);
+          setCount(0);
+        }
         setError(errorText(e, "Failed to load"));
       } finally {
         if (current === request.current) setLoading(false);
@@ -101,7 +107,10 @@ export function ApprovalList({
     refresh();
   }, [queue.key, discountDone, dispatch, refresh]);
 
-  const canDecideDiscount = can("discountrequest", "can_approve_discountrequest");
+  const canDecideDiscount = can(
+    "discountrequest",
+    "can_approve_discountrequest",
+  );
 
   const openDetail = useCallback(
     (item: any) => {

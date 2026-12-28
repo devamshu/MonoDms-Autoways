@@ -71,6 +71,11 @@ export interface TableMainProps {
   // Feature toggles
   enableSearch?: boolean;
   enablePagination?: boolean;
+  /**
+   * Loads the next page as the screen is scrolled, instead of page controls.
+   * `data` must then hold every page loaded so far (see `appendRows`).
+   */
+  infiniteScroll?: boolean;
   enableColumnManagement?: boolean;
   enableSorting?: boolean;
 

@@ -1,6 +1,6 @@
-import { Column } from "@/components/custom/table/types";
+import { Column } from "../table/types";
 import { Text } from "tamagui";
-import { Badge, statusBadgeVariant } from "../badge";
+import { Badge, getBadgeVariant } from "../badge";
 import { formatNpr } from "../../../app/utils/format/format";
 import { formatValue } from "../../../app/utils/validator/emptyFieldValidator";
 
@@ -14,7 +14,7 @@ const safeToString = (value: any): string => {
   return String(value);
 };
 
-const textCell = (value: any) => (
+export const textCell = (value: any) => (
   <Text numberOfLines={1} color="$color">
     {formatValue(value)}
   </Text>
@@ -45,8 +45,10 @@ const primaryPhone = (phone: any): string => {
   return `${chosen?.country_code?.trim() || ""} ${chosen?.phone?.trim() || ""}`.trim();
 };
 
-const contactLabel = (row: any): string =>
-  row?.contact && /^\d+$/.test(row.contact) ? row.contact : primaryPhone(row?.phone);
+export const contactLabel = (row: any): string =>
+  row?.contact && /^\d+$/.test(row.contact)
+    ? row.contact
+    : primaryPhone(row?.phone);
 
 // Booked deals carry `deal_vehicle_details`; unconverted inquiries only have the
 // requested `vehicle_details`, so fall back to the first of those.
@@ -169,7 +171,11 @@ export const getCustomerColumns = (onPress: (id: string) => void): Column[] => [
     sortable: true,
     width: 110,
     render: (value: any) =>
-      value ? <Badge label={String(value)} size="sm" variant="info" /> : textCell(value),
+      value ? (
+        <Badge label={String(value)} variant={getBadgeVariant(String(value))} />
+      ) : (
+        textCell(value)
+      ),
   },
   {
     id: "inquiry_source_name",
@@ -243,7 +249,7 @@ export const getCustomerColumns = (onPress: (id: string) => void): Column[] => [
         <Badge
           label={String(value).charAt(0).toUpperCase() + String(value).slice(1)}
           size="sm"
-          variant={statusBadgeVariant(String(value))}
+          variant={getBadgeVariant(String(value))}
         />
       ) : (
         textCell(value)

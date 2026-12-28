@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "../../../components/custom/toast";
 import type { TableMainHandle } from "../../../components/custom/table/main";
+import { appendRows } from "../../../components/custom/table/appendRows";
 import { buildTableApiParams } from "../../../components/custom/table/buildFetchParams";
 import type { FetchParams } from "../../../components/custom/table/types";
 import { crmApi, errorText } from "./api";
@@ -33,7 +34,14 @@ export function usePagedList<T = any>(
           ) as unknown as Record<string, unknown>,
         );
         if (current !== request.current) return;
-        setRows(page.results);
+        setRows((shown) =>
+          params.page > 1
+            ? (appendRows(
+                shown as { id?: unknown }[],
+                page.results as any[],
+              ) as T[])
+            : page.results,
+        );
         setCount(page.count);
       } catch (error) {
         if (current === request.current) toast.error(errorText(error));

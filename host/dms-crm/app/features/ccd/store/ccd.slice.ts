@@ -1,4 +1,5 @@
 // store/ccd/ccd.slice.ts
+import { appendRows } from "../../../../components/custom/table/appendRows";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import {
   CCDCustomer,
@@ -66,6 +67,7 @@ interface CCDState {
   // Followups
   followups: Followup[];
   followupsCount: number;
+  followupsRequestId?: string;
   followupsLoading: boolean;
   followupSubmitting: boolean;
   followupTabCounts: FollowupTabCounts | null;
@@ -324,11 +326,17 @@ const ccdSlice = createSlice({
       .addCase(fetchFollowups.pending, (state, action) => {
         state.followupsLoading = true;
         state.followupParams = action.meta.arg;
+        state.followupsRequestId = action.meta.requestId;
         state.error = null;
       })
       .addCase(fetchFollowups.fulfilled, (state, action) => {
+        // A slow page must not land on a newer search or tab.
+        if (action.meta.requestId !== state.followupsRequestId) return;
         state.followupsLoading = false;
-        state.followups = action.payload.results;
+        state.followups =
+          (action.meta.arg?.page ?? 1) > 1
+            ? appendRows(state.followups, action.payload.results)
+            : action.payload.results;
         state.followupsCount = action.payload.count;
       })
       .addCase(fetchFollowups.rejected, (state, action) => {

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { YStack } from "tamagui";
 import { useSlideOpen } from "../../../../components/auth/slideOpen";
 import { ScreenScrollView } from "../../../../components/workspace/screen-scroll-view";
-import { StatusTabs } from "../../components/custom/crm/panel";
+import { ViewFilter } from "../../components/custom/filter/viewFilter";
 import { TableMain } from "../../components/custom/table/main";
 import type { Column } from "../../components/custom/table/types";
 import { useCrmPermissions } from "../features/crm/permissions";
@@ -96,7 +96,18 @@ export function IncentiveApprovalScreen() {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusTabs tabs={TABS} value={status} onChange={setStatus} />
+      <ViewFilter
+        groups={[
+          {
+            id: "view",
+            label: "Status",
+            options: TABS,
+            value: status,
+            defaultValue: "pending",
+            onChange: setStatus,
+          },
+        ]}
+      />
       <ScreenScrollView onRefresh={refresh}>
         <TableMain
           key={status}

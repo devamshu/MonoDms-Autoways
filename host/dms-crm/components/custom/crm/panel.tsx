@@ -3,10 +3,9 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  TouchableOpacity,
   TouchableWithoutFeedback,
 } from "react-native";
-import { Button, ScrollView, Text, XStack, YStack } from "tamagui";
+import { Button, ScrollView, Text, YStack } from "tamagui";
 import { errorText } from "../../../app/features/crm/api";
 import { Dropdown, type DropdownOption } from "../dropdown";
 import { AppInput } from "../input";
@@ -151,52 +150,5 @@ export function ReasonForm({
         onPress={submit}
       />
     </YStack>
-  );
-}
-
-export function StatusTabs({
-  tabs,
-  value,
-  onChange,
-}: {
-  /** `urgent` reddens an unselected tab that needs attention. */
-  tabs: { key: string; label: string; urgent?: boolean }[];
-  value: string;
-  onChange: (key: string) => void;
-}) {
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      flexGrow={0}
-      flexShrink={0}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12 }}
-    >
-      <XStack gap="$2">
-        {tabs.map((tab) => {
-          const active = tab.key === value;
-          return (
-            <TouchableOpacity key={tab.key} onPress={() => onChange(tab.key)}>
-              <YStack
-                paddingHorizontal={14}
-                paddingVertical={8}
-                borderRadius={20}
-                borderWidth={1}
-                borderColor={active ? "$primary" : "$outline"}
-                backgroundColor={active ? "$primary" : "transparent"}
-              >
-                <Text
-                  fontSize="$3"
-                  fontWeight="600"
-                  color={active ? "white" : tab.urgent ? "$error" : "$color"}
-                >
-                  {tab.label}
-                </Text>
-              </YStack>
-            </TouchableOpacity>
-          );
-        })}
-      </XStack>
-    </ScrollView>
   );
 }

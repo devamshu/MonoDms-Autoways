@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Text, YStack } from "tamagui";
-import { StatusTabs } from "../../components/custom/crm/panel";
+import { ViewFilter } from "../../components/custom/filter/viewFilter";
 import { useCrmPermissions } from "../features/crm/permissions";
 import { ApprovalList } from "./ApprovalList";
 import { QUEUES, type ApprovalState } from "./queues";
@@ -38,11 +38,25 @@ export function ApprovalsScreen() {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusTabs tabs={queues} value={queue.key} onChange={setSelected} />
-      <StatusTabs
-        tabs={STATES}
-        value={state}
-        onChange={(key) => setState(key as ApprovalState)}
+      <ViewFilter
+        groups={[
+          {
+            id: "queue",
+            label: "Request type",
+            options: queues.map(({ key, label }) => ({ key, label })),
+            value: queue.key,
+            defaultValue: queues[0].key,
+            onChange: setSelected,
+          },
+          {
+            id: "state",
+            label: "Status",
+            options: STATES,
+            value: state,
+            defaultValue: "pending",
+            onChange: (key) => setState(key as ApprovalState),
+          },
+        ]}
       />
       <ApprovalList key={`${queue.key}-${state}`} queue={queue} state={state} />
     </YStack>

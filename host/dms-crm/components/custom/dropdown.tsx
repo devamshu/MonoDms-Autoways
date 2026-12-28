@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useSyncExternalStore } from "react";
 import { Pressable, ScrollView } from "react-native";
 import { Text, useTheme, View, XStack, YStack } from "tamagui";
 import { SearchSelectSheet } from "./filter/SearchSelectSheet";
+import { softShadow } from "./shadow";
 
 export interface DropdownOption {
   label: string;
@@ -198,12 +199,7 @@ export function Dropdown({
                   : theme.inputBorderColor?.val
             }
             opacity={disabled ? 0.45 : 1}
-            {...(!noShadow && {
-              shadowColor: "$black",
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.05,
-              shadowRadius: 3.84,
-            })}
+            {...(!noShadow && softShadow)}
           >
             <Text
               fontSize={s.fontSize}
@@ -251,12 +247,7 @@ export function Dropdown({
               borderRadius="$3"
               overflow="hidden"
               zIndex={1000}
-              {...(!noShadow && {
-                shadowColor: "$black",
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.15,
-                shadowRadius: 8,
-              })}
+              {...(!noShadow && softShadow)}
             >
               <ScrollView
                 style={{ maxHeight: 260 }}
@@ -393,12 +384,7 @@ export function SearchableDropdown({
                 : theme.inputBorderColor?.val
           }
           opacity={disabled ? 0.45 : 1}
-          {...(!noShadow && {
-            shadowColor: "$black",
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.05,
-            shadowRadius: 3.84,
-          })}
+          {...(!noShadow && softShadow)}
         >
           <Pressable
             onPress={handleOpen}

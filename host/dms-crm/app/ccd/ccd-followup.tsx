@@ -1,14 +1,11 @@
 import { Plus } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, XStack, YStack } from "tamagui";
-import {
-  useAppDispatch,
-  useAppSelector,
-} from "../../../../app/features/hooks";
+import { useAppDispatch, useAppSelector } from "../../../../app/features/hooks";
 import { toast } from "../../../../components/auth/toast";
 import { useSlideOpen } from "../../../../components/auth/slideOpen";
 import { ScreenScrollView } from "../../../../components/workspace/screen-scroll-view";
-import { StatusTabs } from "../../components/custom/crm/panel";
+import { ViewFilter } from "../../components/custom/filter/viewFilter";
 import { useFilters } from "../../components/custom/filter/filterContext";
 import { buildTableApiParams } from "../../components/custom/table/buildFetchParams";
 import { TableMain } from "../../components/custom/table/main";
@@ -39,10 +36,7 @@ import {
   RescheduleTarget,
   ScheduleFollowupDrawer,
 } from "./followup/followup-drawers";
-import {
-  FOLLOWUP_TABS,
-  FollowupTabKey,
-} from "./followup/followup.utils";
+import { FOLLOWUP_TABS, FollowupTabKey } from "./followup/followup.utils";
 
 const toFilterParams = (
   activeFilters: Record<string, any>,
@@ -71,16 +65,13 @@ function FollowupList({ queryParams, onOpenDetail }: FollowupListProps) {
     (state) => state.crmCcd,
   );
 
-  // SN continues across pages, so it needs the page the table last asked for.
-  const [rowOffset, setRowOffset] = useState(0);
   const rows = useMemo(
-    () => followups.map((row, index) => ({ ...row, sn: rowOffset + index + 1 })),
-    [followups, rowOffset],
+    () => followups.map((row, index) => ({ ...row, sn: index + 1 })),
+    [followups],
   );
 
   const handleFetchData = useCallback(
     async (params: FetchParams) => {
-      setRowOffset((params.page - 1) * params.limit);
       await dispatch(fetchFollowups(buildTableApiParams(params, queryParams)));
     },
     [dispatch, queryParams],
@@ -288,26 +279,30 @@ export function CCDFollowupScreen() {
     [openReschedule],
   );
 
-  const handleRefresh = useCallback(
-    async () => {
-      await dispatch(refreshFollowups());
-    },
-    [dispatch],
-  );
+  const handleRefresh = useCallback(async () => {
+    await dispatch(refreshFollowups());
+  }, [dispatch]);
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusTabs
-        tabs={FOLLOWUP_TABS.map((t) => {
-          const total = followupTabCounts?.[t.key] ?? 0;
-          return {
-            key: t.key,
-            label: `${t.label} (${total})`,
-            urgent: t.key === "overdue" && total > 0,
-          };
-        })}
-        value={activeTab}
-        onChange={(key) => setActiveTab(key as FollowupTabKey)}
+      <ViewFilter
+        groups={[
+          {
+            id: "bucket",
+            label: "Due",
+            options: FOLLOWUP_TABS.map((t) => {
+              const total = followupTabCounts?.[t.key] ?? 0;
+              return {
+                key: t.key,
+                label: `${t.label} (${total})`,
+                urgent: t.key === "overdue" && total > 0,
+              };
+            }),
+            value: activeTab,
+            defaultValue: "today",
+            onChange: (key) => setActiveTab(key as FollowupTabKey),
+          },
+        ]}
       />
       <ScreenScrollView onRefresh={handleRefresh}>
         <YStack gap="$3" flex={1}>

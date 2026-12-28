@@ -13,10 +13,8 @@ import { useCrmPermissions } from "@/host/dms-crm/app/features/crm/permissions";
 import { usePagedList } from "@/host/dms-crm/app/features/crm/usePagedList";
 import { formatNpr } from "@/host/dms-crm/app/utils/format/format";
 import { Badge } from "@/host/dms-crm/components/custom/badge";
-import {
-  PanelBody,
-  StatusTabs,
-} from "@/host/dms-crm/components/custom/crm/panel";
+import { PanelBody } from "@/host/dms-crm/components/custom/crm/panel";
+import { ViewFilter } from "@/host/dms-crm/components/custom/filter/viewFilter";
 import { TableMain } from "@/host/dms-crm/components/custom/table/main";
 import type { Column } from "@/host/dms-crm/components/custom/table/types";
 import { snColumn } from "@/host/dms-crm/components/custom/columns/crm.columns";
@@ -175,15 +173,22 @@ export default function DeliveryScreen() {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusTabs
-        tabs={TABS.map((t) => ({
-          key: t.key,
-          label: stats.data
-            ? `${t.label} (${stats.data[t.count] ?? 0})`
-            : t.label,
-        }))}
-        value={tab}
-        onChange={setTab}
+      <ViewFilter
+        groups={[
+          {
+            id: "view",
+            label: "Status",
+            options: TABS.map((t) => ({
+              key: t.key,
+              label: stats.data
+                ? `${t.label} (${stats.data[t.count] ?? 0})`
+                : t.label,
+            })),
+            value: tab,
+            defaultValue: "all",
+            onChange: setTab,
+          },
+        ]}
       />
       <ScreenScrollView onRefresh={reloadAll}>
         {/* Remount per tab so the page number resets with the filter. */}

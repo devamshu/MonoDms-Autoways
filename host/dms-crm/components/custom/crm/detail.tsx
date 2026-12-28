@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react-native";
 import { Text, XStack, YStack, useTheme } from "tamagui";
 
@@ -78,15 +78,21 @@ export function InfoCard({
           <Text fontSize="$3" color="$secondaryText">
             {label}
           </Text>
-          <Text
-            flex={1}
-            textAlign="right"
-            fontSize="$3"
-            fontWeight="600"
-            color={(color ?? "$color") as any}
-          >
-            {isBlank(value) ? "—" : value}
-          </Text>
+          {isValidElement(value) ? (
+            <XStack flex={1} justifyContent="flex-end">
+              {value}
+            </XStack>
+          ) : (
+            <Text
+              flex={1}
+              textAlign="right"
+              fontSize="$3"
+              fontWeight="600"
+              color={(color ?? "$color") as any}
+            >
+              {isBlank(value) ? "—" : value}
+            </Text>
+          )}
         </XStack>
       ))}
       {children}
@@ -132,11 +138,13 @@ export function HeroCard({
   overline,
   title,
   caption,
+  badge,
   figures = [],
 }: {
   overline?: string;
   title: string;
   caption?: string;
+  badge?: ReactNode;
   figures?: [label: string, value: string][];
 }) {
   return (
@@ -155,6 +163,7 @@ export function HeroCard({
             {caption}
           </Text>
         ) : null}
+        {badge}
       </YStack>
       {figures.length ? (
         <XStack gap="$3">

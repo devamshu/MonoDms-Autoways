@@ -4,7 +4,7 @@ import { InfoCard } from "../crm/detail";
 interface DetailCardProps {
   title: string;
   icon?: LucideIcon;
-  rows?: { label?: string; value: string; valueColor?: string }[];
+  rows?: { label?: string; value: React.ReactNode; valueColor?: string }[];
   children?: React.ReactNode;
 }
 

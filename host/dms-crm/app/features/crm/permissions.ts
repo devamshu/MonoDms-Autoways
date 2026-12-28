@@ -36,7 +36,12 @@ export function useCrmPermissions() {
     const isUpperManagement =
       isAdmin || !!profile?.employee?.is_upper_management;
 
-    return { isAdmin, isUpperManagement, can };
+    // Dashboard permissions have no `view_` codename, so `can` does not apply.
+    // As on the server, the Admin role sees every dashboard.
+    const canViewDashboard =
+      has("can_view_crm_dashboard") || profile?.role === "admin";
+
+    return { isAdmin, isUpperManagement, canViewDashboard, can };
   }, [profile]);
 }
 

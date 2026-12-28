@@ -5,7 +5,7 @@ import { Text, XStack, useTheme } from "tamagui";
 export interface BadgeProps {
   label?: string;
   children?: ReactNode;
-  variant?: "success" | "error" | "warning" | "info" | "default";
+  variant?: "success" | "error" | "warning" | "info" | "neutral";
   size?: "sm" | "md" | "lg";
 }
 
@@ -26,8 +26,8 @@ const variantConfig = {
     bg: "ongoing",
     color: "white",
   },
-  default: {
-    bg: "secondaryText",
+  neutral: {
+    bg: "#7C3AED",
     color: "white",
   },
 } as const;
@@ -41,7 +41,7 @@ const sizeConfig = {
 export function Badge({
   label,
   children,
-  variant = "default",
+  variant = "info",
   size = "sm",
 }: BadgeProps) {
   const theme = useTheme();
@@ -52,7 +52,7 @@ export function Badge({
 
   return (
     <XStack
-      backgroundColor={theme[bg]?.get()}
+      backgroundColor={theme[bg]?.get() ?? bg}
       paddingHorizontal={px}
       paddingVertical={py}
       borderRadius={borderRadius}
@@ -65,88 +65,65 @@ export function Badge({
   );
 }
 
-// Utility function to get badge variant based on status
+/** One colour per meaning, for every status and lead kind in the CRM. */
+const VARIANTS: Record<string, BadgeProps["variant"]> = {
+  approved: "success",
+  confirmed: "success",
+  paid: "success",
+  active: "success",
+  connected: "success",
+  completed: "success",
+  done: "success",
+  delivered: "success",
+  sold: "success",
+  actual_inquiry: "success",
+
+  rejected: "error",
+  declined: "error",
+  cancelled: "error",
+  not_connected: "error",
+  "didn't_answer": "error",
+  failed: "error",
+  lost: "error",
+  overdue: "error",
+  false_enquiry: "error",
+  false_enquiries: "error",
+  hot: "error",
+
+  pending: "warning",
+  pending_approval: "warning",
+  initiated: "warning",
+  in_progress: "warning",
+  unanswered: "warning",
+  booked: "warning",
+  warm: "warning",
+
+  closed: "neutral",
+  frozen: "neutral",
+};
+
+/** Anything unlisted (open, ongoing, cold, ...) is blue. */
 export const getBadgeVariant = (
   status: string | null | undefined,
-): BadgeProps["variant"] => {
-  if (!status) return "default";
+): BadgeProps["variant"] =>
+  status
+    ? (VARIANTS[status.toLowerCase().replace(/\s+/g, "_")] ?? "info")
+    : "neutral";
 
-  const statusMap: Record<string, BadgeProps["variant"]> = {
-    // Success variants
-    approved: "success",
-    confirmed: "success",
-    paid: "success",
-    active: "success",
-    connected: "success",
-    completed: "success",
-
-    // Error variants
-    rejected: "error",
-    declined: "error",
-    cancelled: "error",
-    not_connected: "error",
-    failed: "error",
-
-    // Warning variants
-    pending: "warning",
-    initiated: "warning",
-    in_progress: "warning",
-    unanswered: "warning",
-
-    // Info variants
-    ongoing: "info",
-    actual_inquiry: "info",
-    false_enquiry: "default",
-  };
-
-  const lowerStatus = status.toLowerCase().replace(/\s+/g, "_");
-  return statusMap[lowerStatus] ?? "default";
-};
-
-export function statusBadgeVariant(status: string): BadgeProps["variant"] {
-  const s = status.toLowerCase();
-  if (s === "sold" || s === "completed" || s === "booked") return "success";
-  if (s === "closed") return "default";
-  if (s === "lost") return "error";
-  if (s.includes("pending")) return "warning";
-  if (s.includes("rejected")) return "error";
-  if (s === "converted to deal") return "info";
-  return "default";
+/** A status as the server spells it, shown as a tag. */
+export function StatusBadge({
+  status,
+  label,
+}: {
+  status?: string | null;
+  label?: string | null;
+}) {
+  if (!status) return <Text color="$color">—</Text>;
+  const words = status.replace(/_/g, " ");
+  return (
+    <Badge
+      label={label ?? words.charAt(0).toUpperCase() + words.slice(1)}
+      variant={getBadgeVariant(status)}
+    />
+  );
 }
-
-export const CallStatusBadge =({ status }: { status: string }) => {
-  let variant: BadgeProps["variant"] = "default";
-  let label = status;
-
-  switch (status.toLowerCase()) {
-    case "connected":
-      variant = "success";
-      break;
-    case "not connected":
-    case "didn't answer":
-      variant = "error";
-      break;
-    default:
-      variant = "default";
-  }
-
-  return <Badge label={label} variant={variant} size="sm" />;
-};
-
-export const InquiryBadge = ({ type }: { type: string }) => {
-  let variant: BadgeProps["variant"] = "default";
-  let label = type;
-
-  switch (type.toLowerCase()) {
-    case "actual inquiry":
-      variant = "success";
-      break;
-    case "false enquiries":
-      variant = "error";
-      break;
-    default:
-      variant = "info";
-  }
-
-  return <Badge label={label} variant={variant} size="sm" />;
-};

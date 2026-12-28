@@ -51,7 +51,7 @@ export function DatePicker({
   const HANDLE = theme.borderColor?.val ?? "#BFCDD9";
   const ON_PRIMARY = theme.white?.val ?? "#FFFFFF";
 
-  const today = new Date(new Date().setHours(0, 0, 0, 0));
+  const earliest = new Date(new Date(minDate).setHours(0, 0, 0, 0));
   const [currentMonth, setCurrentMonth] = useState(selectedDate || new Date());
   const [tempDate, setTempDate] = useState<Date | null>(selectedDate || null);
 
@@ -70,7 +70,7 @@ export function DatePicker({
       days.push({
         day: i,
         date,
-        isPast: date < today,
+        isPast: date < earliest,
         isSelected: !!(
           tempDate &&
           tempDate.getDate() === i &&
@@ -93,7 +93,7 @@ export function DatePicker({
 
   const canGoPrev =
     new Date(currentYear, currentMonthIdx, 1) >
-    new Date(today.getFullYear(), today.getMonth(), 1);
+    new Date(earliest.getFullYear(), earliest.getMonth(), 1);
 
   const handleSave = () => {
     if (tempDate) {
@@ -263,7 +263,7 @@ export function DatePicker({
       <View
         style={{
           flex: 1,
-          backgroundColor: "rgba(0,0,0,0.5)",
+          backgroundColor: "rgba(0,0,0,0.25)",
           justifyContent: "flex-end",
         }}
       >

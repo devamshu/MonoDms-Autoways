@@ -39,6 +39,7 @@ import { Images } from "../../constants/image";
 import { CRM_PAGES, INCENTIVE_PAGES } from "./crmMenu";
 import { GenericModal } from "./model/genericModal";
 import { useSidebar } from "./sideBarContext";
+import { softShadow } from "./shadow";
 
 const AnimatedView = Animated.createAnimatedComponent(View);
 const AnimatedYStack = Animated.createAnimatedComponent(YStack);
@@ -219,7 +220,7 @@ export default function Sidebar({
         left={0}
         right={0}
         bottom={0}
-        backgroundColor="rgba(0,0,0,0.45)"
+        backgroundColor="rgba(0,0,0,0.2)"
         zIndex={10}
         style={overlayAnimStyle}
       >
@@ -235,11 +236,8 @@ export default function Sidebar({
           width={SIDEBAR_WIDTH}
           backgroundColor="$background"
           zIndex={20}
-          shadowColor="$black"
-          shadowOffset={{ width: 6, height: 0 }}
-          shadowOpacity={0.2}
-          shadowRadius={24}
-          elevation={24}
+          {...softShadow}
+          shadowOffset={{ width: 2, height: 0 }}
           style={panelAnimStyle}
         >
           <XStack

@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   Calculator,
@@ -15,16 +16,14 @@ import { ActionButton } from "../../components/custom/crm/panel";
 import { toast } from "../../components/custom/toast";
 import { crmApi, errorText } from "../features/crm/api";
 import { formatNpr } from "../utils/format/format";
-import {
-  coverage,
-  day,
-  text,
-  titleCase,
-  vehicleName,
-  type QueueKey,
-} from "./queues";
+import { coverage, day, text, vehicleName, type QueueKey } from "./queues";
+import { StatusBadge } from "../../components/custom/badge";
 
-export function InfoRows({ rows }: { rows: [label: string, value: string][] }) {
+export function InfoRows({
+  rows,
+}: {
+  rows: [label: string, value: ReactNode][];
+}) {
   return (
     <YStack gap="$3">
       {rows.map(([label, value], index) => (
@@ -37,15 +36,21 @@ export function InfoRows({ rows }: { rows: [label: string, value: string][] }) {
           <Text fontSize="$3" color="$secondaryText">
             {label}
           </Text>
-          <Text
-            flex={1}
-            textAlign="right"
-            fontSize="$3"
-            fontWeight="600"
-            color="$color"
-          >
-            {value}
-          </Text>
+          {isValidElement(value) ? (
+            <XStack flex={1} justifyContent="flex-end">
+              {value}
+            </XStack>
+          ) : (
+            <Text
+              flex={1}
+              textAlign="right"
+              fontSize="$3"
+              fontWeight="600"
+              color="$color"
+            >
+              {value}
+            </Text>
+          )}
         </XStack>
       ))}
     </YStack>
@@ -187,7 +192,7 @@ export function InquiryContext({
               ),
             ],
             ["Kind", text(inquiry.kind?.name)],
-            ["Status", titleCase(inquiry.status)],
+            ["Status", <StatusBadge key="s" status={inquiry.status} />],
             ["Executive", text(inquiry.assigned_to?.full_name)],
             ["Dealer", text(inquiry.dealer?.name)],
           ]}

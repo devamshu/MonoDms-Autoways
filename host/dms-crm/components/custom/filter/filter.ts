@@ -22,6 +22,7 @@ export interface FilterField {
     | "search-select"
     | "multi-select"
     | "radio"
+    | "date"
     | "date-range"
     | "text"
     | "number";

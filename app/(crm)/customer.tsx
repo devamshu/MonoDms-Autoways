@@ -7,8 +7,8 @@ import { useCrmPermissions } from "@/host/dms-crm/app/features/crm/permissions";
 import { NoAccess } from "@/host/dms-crm/components/custom/crm/noAccess";
 import { fetchCustomers } from "@/host/dms-crm/app/features/customer/store/customer.thunks";
 import { AddFormButton } from "@/host/dms-crm/components/custom/buttons/addFormButton";
-import { StatusTabs } from "@/host/dms-crm/components/custom/crm/panel";
-import { getCustomerColumns } from "@/host/dms-crm/components/custom/columns/customer.columns";
+import { ViewFilter } from "@/host/dms-crm/components/custom/filter/viewFilter";
+import { getInquiryColumns } from "@/host/dms-crm/components/custom/columns/inquiry.columns";
 import { useFilters } from "@/host/dms-crm/components/custom/filter/filterContext";
 import { buildTableApiParams } from "@/host/dms-crm/components/custom/table/buildFetchParams";
 import { TableMain } from "@/host/dms-crm/components/custom/table/main";
@@ -38,7 +38,7 @@ export default function CustomerScreen() {
   const { activeFilters } = useFilters();
   const { open } = useSlideOpen();
   const tableRef = useRef<any>(null);
-  const { can } = useCrmPermissions();
+  const { can, isAdmin } = useCrmPermissions();
 
   const handleCustomerPress = useCallback(
     (id: string) => {
@@ -56,8 +56,8 @@ export default function CustomerScreen() {
   );
 
   const columns = useMemo(
-    () => getCustomerColumns(handleCustomerPress),
-    [handleCustomerPress],
+    () => getInquiryColumns(handleCustomerPress, isAdmin),
+    [handleCustomerPress, isAdmin],
   );
 
   const fetchData = useCallback(
@@ -66,12 +66,12 @@ export default function CustomerScreen() {
         fetchCustomers({
           ...buildTableApiParams(params, activeFilters),
           status,
+          append: true,
         }),
       );
     },
     [dispatch, activeFilters, status],
   );
-
 
   const previousFiltersJson = useRef<string | null>(null);
   useEffect(() => {
@@ -89,7 +89,18 @@ export default function CustomerScreen() {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusTabs tabs={STATUS_TABS} value={status} onChange={setStatus} />
+      <ViewFilter
+        groups={[
+          {
+            id: "view",
+            label: "Status",
+            options: STATUS_TABS,
+            value: status,
+            defaultValue: "open",
+            onChange: setStatus,
+          },
+        ]}
+      />
       <ScreenScrollView onRefresh={() => tableRef.current?.refresh()}>
         <TableMain
           ref={tableRef}
@@ -107,17 +118,6 @@ export default function CustomerScreen() {
           keyExtractor={keyExtractor}
           emptyMessage="No customers found"
           isLoading={loading}
-          defaultVisibleColumns={[
-            "sn",
-            "inq_no",
-            "name",
-            "contact",
-            "contact_person",
-            "inquiry_date",
-            "kind_name",
-            "status",
-            "assigned_to_name",
-          ]}
           showCard
         />
       </ScreenScrollView>

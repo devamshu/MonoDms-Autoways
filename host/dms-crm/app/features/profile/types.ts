@@ -14,6 +14,7 @@ export interface UserProfile {
   image: string | null;
   employee_id?: number | null;
   is_superuser?: boolean;
+  role?: string;
   groups?: UserGroup[];
   authorities?: string[];
   // Full Django codenames (e.g. "change_inquiry") grouped by model, as returned

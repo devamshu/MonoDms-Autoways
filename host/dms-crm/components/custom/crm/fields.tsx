@@ -35,9 +35,11 @@ export function DateField({
 
   return (
     <YStack gap="$2">
-      <Text fontSize="$3" fontWeight="500" color="$color">
-        {label}
-      </Text>
+      {label ? (
+        <Text fontSize="$3" fontWeight="500" color="$color">
+          {label}
+        </Text>
+      ) : null}
       <TouchableOpacity activeOpacity={0.8} onPress={() => setOpen(true)}>
         <YStack pointerEvents="none">
           <AppInput placeholder="Select date" value={value} />

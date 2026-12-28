@@ -8,7 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Card, XStack, YStack } from "tamagui";
+import type { ComponentRef } from "react";
+import { View } from "react-native";
+import { Button, Card, Spinner, XStack, YStack } from "tamagui";
+import { useScrollEnd } from "../../../../../components/workspace/screen-scroll-view";
 import { ManageColumns } from "./manage";
 import { PaginationControls } from "./pagination";
 import { SearchInput } from "./search";
@@ -16,6 +19,10 @@ import { Table } from "./table";
 import { Column, PaginationState, TableMainProps } from "./types";
 
 const STORAGE_KEY = "table_column_config";
+/** Enough rows to fill a phone screen, so there is something to scroll. */
+const SCROLL_PAGE_SIZE = 20;
+/** Marks where the rows end, to tell how near the screen it is. */
+const END = { height: 1, alignSelf: "stretch" } as const;
 
 export interface TableMainHandle {
   refresh: () => void;
@@ -43,6 +50,7 @@ export const TableMain = forwardRef<TableMainHandle, TableMainProps>(
       // Feature toggles
       enableSearch = true,
       enablePagination = true,
+      infiniteScroll = true,
       enableColumnManagement = true,
       enableSorting = true,
 
@@ -68,11 +76,16 @@ export const TableMain = forwardRef<TableMainHandle, TableMainProps>(
       showCard = true,
     } = props;
 
+    const scrolls = enablePagination && infiniteScroll;
+
     // State
     const [searchValue, setSearchValue] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
-    const [currentItemsPerPage, setCurrentItemsPerPage] =
-      useState(itemsPerPage);
+    const [currentItemsPerPage, setCurrentItemsPerPage] = useState(
+      scrolls ? SCROLL_PAGE_SIZE : itemsPerPage,
+    );
+    // True while a further page is loading, so the rows stay on screen.
+    const [appending, setAppending] = useState(false);
     const [sortColumn, setSortColumn] = useState<string>("");
     const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
     const [manageColumnsOpen, setManageColumnsOpen] = useState(false);
@@ -168,6 +181,7 @@ export const TableMain = forwardRef<TableMainHandle, TableMainProps>(
         sortDirection,
       } = fetchDataRef.current;
       const resolvedSortBy = resolveSortBy(sortColumn);
+      setAppending(false);
       onFetchDataRef.current({
         page: currentPage,
         limit: currentItemsPerPage,
@@ -280,15 +294,37 @@ export const TableMain = forwardRef<TableMainHandle, TableMainProps>(
 
     const displayColumns = getDisplayColumns();
 
+    const lastLoad = useRef({ rows: -1, at: 0 });
+    const hasMore = data.length < totalItems;
+    const loadMore = () => {
+      if (!scrolls || isLoading || !data.length || !hasMore) return;
+      // Scroll events outrun the loading flag; a failed page retries later.
+      const now = Date.now();
+      const last = lastLoad.current;
+      if (last.rows === data.length && now - last.at < 1500) return;
+      lastLoad.current = { rows: data.length, at: now };
+      const page = Math.ceil(data.length / currentItemsPerPage) + 1;
+      if (page > totalPages) return;
+      setAppending(true);
+      onFetchDataRef.current({
+        page,
+        limit: currentItemsPerPage,
+        search: enableSearch ? searchValue : undefined,
+        sortBy: resolveSortBy(sortColumn),
+        sortOrder: enableSorting && sortColumn ? sortDirection : undefined,
+      });
+    };
+    const endRef = useRef<ComponentRef<typeof View>>(null);
+    useScrollEnd(endRef, loadMore, data.length);
+    const loadingMore = scrolls && appending && isLoading && data.length > 0;
+
     // Expose refresh method to parent component
     useImperativeHandle(ref, () => ({
       refresh: () => {
-        fetchDataRef.current = {
-          ...fetchDataRef.current,
-          // Force current values so fetchData picks up latest
-        };
+        setAppending(false);
         onFetchDataRef.current({
-          page: fetchDataRef.current.currentPage,
+          // Scrolling starts again from the top.
+          page: scrolls ? 1 : fetchDataRef.current.currentPage,
           limit: fetchDataRef.current.currentItemsPerPage,
           search: enableSearch ? fetchDataRef.current.searchValue : undefined,
           sortBy: resolveSortBy(fetchDataRef.current.sortColumn),
@@ -373,7 +409,7 @@ export const TableMain = forwardRef<TableMainHandle, TableMainProps>(
             columns={displayColumns}
             data={data}
             keyExtractor={keyExtractor}
-            isLoading={isLoading}
+            isLoading={isLoading && !loadingMore}
             emptyMessage={emptyMessage}
             onRowPress={onRowPress}
             onSort={enableSorting ? handleSort : undefined}
@@ -381,8 +417,11 @@ export const TableMain = forwardRef<TableMainHandle, TableMainProps>(
             sortDirection={sortDirection}
           />
 
+          {loadingMore && <Spinner padding="$4" color="$primary" />}
+          {scrolls && <View ref={endRef} collapsable={false} style={END} />}
+
           {/* Pagination */}
-          {enablePagination && (
+          {enablePagination && !scrolls && (
             <PaginationControls
               pagination={pagination}
               onPageChange={handlePageChange}

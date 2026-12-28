@@ -21,6 +21,7 @@ import {
   updateDiscountAmount,
 } from "../../features/discount/store/discount.thunks";
 import { formatValue } from "../../utils/validator/emptyFieldValidator";
+import { StatusBadge } from "../../../components/custom/badge";
 
 interface DiscountDetailScreenProps {
   id: string;
@@ -182,7 +183,12 @@ export function DiscountDetailScreen({ id }: DiscountDetailScreenProps) {
               { label: "Remarks", value: formatValue(discount.remarks) },
               {
                 label: "Status",
-                value: discount.status_display || discount.status,
+                value: (
+                  <StatusBadge
+                    status={discount.status}
+                    label={discount.status_display}
+                  />
+                ),
               },
             ]}
           />

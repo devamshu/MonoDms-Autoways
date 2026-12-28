@@ -6,6 +6,7 @@ import { Text, useTheme, YStack } from "tamagui";
 import { TAB_BAR_HEIGHT } from "../../../../components/workspace/workspace-layout";
 import { useCrmPermissions } from "../../app/features/crm/permissions";
 import { CRM_PAGES, INCENTIVE_PAGES } from "./crmMenu";
+import { softShadow } from "./shadow";
 
 const SECTIONS = [CRM_PAGES, INCENTIVE_PAGES];
 const ITEM_WIDTH = 78;
@@ -50,11 +51,8 @@ export function SectionTabBar({ pathname }: { pathname: string }) {
           (Platform.OS === "ios" ? insets.bottom / 2 : insets.bottom)
         }
         paddingTop={10}
-        shadowColor="$black"
-        shadowOffset={{ width: 0, height: -4 }}
-        shadowOpacity={0.08}
-        shadowRadius={10}
-        elevation={12}
+        {...softShadow}
+        shadowOffset={{ width: 0, height: -2 }}
       >
         <ScrollView
           ref={scroll}

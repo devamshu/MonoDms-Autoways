@@ -1,5 +1,6 @@
 // app/features/customer/store/customer.slice.ts - CORRECTED VERSION
 
+import { appendRows } from "../../../../components/custom/table/appendRows";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import {
   Customer,
@@ -32,6 +33,7 @@ interface CustomerState {
   error: string | null;
   // Last params used to fetch the list, so mutations can refetch the same view.
   listParams: CustomerListParams | null;
+  listRequestId?: string;
   // Read-only inquiry sub-lists for the action drawer.
   resources: Record<CustomerResourceKey, CustomerResourceState<any>>;
 }
@@ -288,10 +290,16 @@ const customerSlice = createSlice({
         state.loading = true;
         state.error = null;
         state.listParams = action.meta.arg ?? null;
+        state.listRequestId = action.meta.requestId;
       })
       .addCase(fetchCustomers.fulfilled, (state, action) => {
+        // A slow page must not land on a newer search.
+        if (action.meta.requestId !== state.listRequestId) return;
         state.loading = false;
-        state.customers = action.payload.results;
+        state.customers =
+          action.meta.arg?.append && (action.meta.arg.page ?? 1) > 1
+            ? appendRows(state.customers, action.payload.results)
+            : action.payload.results;
         state.count = action.payload.count;
       })
       .addCase(fetchCustomers.rejected, (state, action) => {

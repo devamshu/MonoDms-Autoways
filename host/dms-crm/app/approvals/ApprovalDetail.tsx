@@ -16,6 +16,7 @@ import { crmApi, errorText } from "../features/crm/api";
 import { formatNpr } from "../utils/format/format";
 import { InfoRows, InquiryContext, PdfButton } from "./InquiryContext";
 import { day, text, titleCase, vehicleName, type Queue } from "./queues";
+import { StatusBadge } from "../../components/custom/badge";
 
 function SalesRequestCards({ item }: { item: any }) {
   const vehicle = item.vehicle_details;
@@ -42,7 +43,7 @@ function SalesRequestCards({ item }: { item: any }) {
             rows={[
               ["Format", titleCase(registration.registration_format)],
               ["Number", text(registration.registration_number)],
-              ["Status", titleCase(registration.status)],
+              ["Status", <StatusBadge key="s" status={registration.status} />],
               ["Registered On", day(registration.registered_date)],
               ["Remarks", text(registration.remarks)],
             ]}
@@ -110,9 +111,8 @@ export function ApprovalDetail({
       <HeroCard
         overline={`${queue.label} request`}
         title={queue.customer(item)}
-        caption={[queue.inquiryNo(item), status ? titleCase(status) : ""]
-          .filter(Boolean)
-          .join(" · ")}
+        badge={status ? <StatusBadge status={status} /> : null}
+        caption={[queue.inquiryNo(item)].filter(Boolean).join(" · ")}
       />
 
       <DetailCard icon={ClipboardList} title="Request">

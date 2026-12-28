@@ -41,7 +41,7 @@ import {
 const ITEM_STATUS: Record<string, { label: string; variant: any }> = {
   delivered: { label: "Delivered", variant: "success" },
   pending: { label: "Pending approval", variant: "warning" },
-  unassigned: { label: "Awaiting assignment", variant: "default" },
+  unassigned: { label: "Awaiting assignment", variant: "info" },
 };
 
 export const deliveryBadge = (

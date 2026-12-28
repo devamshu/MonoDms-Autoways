@@ -6,7 +6,7 @@ import {
   quotationFilterConfig,
 } from "../../components/custom/filter/filter.config";
 import { useFilters } from "../../components/custom/filter/filterContext";
-import { StatusTabs } from "../../components/custom/crm/panel";
+import { ViewFilter } from "../../components/custom/filter/viewFilter";
 import { useCrmPermissions } from "../features/crm/permissions";
 import {
   BookingSheetTab,
@@ -57,14 +57,22 @@ export function DocumentsScreen() {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusTabs
-        tabs={allowed}
-        value={current.key}
-        onChange={(key) => {
-          // One tab's filters mean nothing to the next one's list.
-          clearAllFilters();
-          setActive(key);
-        }}
+      <ViewFilter
+        groups={[
+          {
+            id: "document",
+            label: "Document",
+            options: allowed.map(({ key, label }) => ({ key, label })),
+            value: current.key,
+            defaultValue: allowed[0].key,
+            resetsFilters: true,
+            onChange: (key) => {
+              // One document's filters mean nothing to the next one's list.
+              clearAllFilters();
+              setActive(key);
+            },
+          },
+        ]}
       />
       <current.Component key={current.key} />
     </YStack>

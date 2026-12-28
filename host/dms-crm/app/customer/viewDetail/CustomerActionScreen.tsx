@@ -23,7 +23,7 @@ import {
   Wallet,
   List,
 } from "lucide-react-native";
-import { Badge, statusBadgeVariant } from "../../../components/custom/badge";
+import { Badge, getBadgeVariant } from "../../../components/custom/badge";
 import {
   ActionSections,
   type ActionItem,
@@ -664,12 +664,15 @@ export function CustomerActionScreen({
           </Text>
           <XStack gap="$2" alignItems="center" flexWrap="wrap">
             {customer.kind_name ? (
-              <Badge label={customer.kind_name} size="sm" variant="info" />
+              <Badge
+                label={customer.kind_name}
+                variant={getBadgeVariant(customer.kind_name)}
+              />
             ) : null}
             <Badge
               label={titleCase(status)}
               size="sm"
-              variant={statusBadgeVariant(status)}
+              variant={getBadgeVariant(status)}
             />
           </XStack>
         </YStack>

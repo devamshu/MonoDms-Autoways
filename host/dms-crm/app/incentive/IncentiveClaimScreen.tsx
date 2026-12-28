@@ -5,7 +5,8 @@ import { Card, Spinner, Text, XStack, YStack, useTheme } from "tamagui";
 import { useSlideOpen } from "../../../../components/auth/slideOpen";
 import { ScreenScrollView } from "../../../../components/workspace/screen-scroll-view";
 import { Badge } from "../../components/custom/badge";
-import { ActionButton, StatusTabs } from "../../components/custom/crm/panel";
+import { ActionButton } from "../../components/custom/crm/panel";
+import { ViewFilter } from "../../components/custom/filter/viewFilter";
 import { toast } from "../../components/custom/toast";
 import { crmApi, errorText } from "../features/crm/api";
 import { useCrmPermissions } from "../features/crm/permissions";
@@ -134,7 +135,18 @@ export function IncentiveClaimScreen() {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusTabs tabs={TABS} value={tab} onChange={setTab} />
+      <ViewFilter
+        groups={[
+          {
+            id: "view",
+            label: "Show",
+            options: TABS,
+            value: tab,
+            defaultValue: "eligible",
+            onChange: setTab,
+          },
+        ]}
+      />
       <ScreenScrollView onRefresh={load}>
         <YStack gap="$3">
           <XStack gap="$2">
@@ -244,7 +256,7 @@ export function IncentiveClaimScreen() {
                             label={
                               sale.is_eligible ? "Eligible" : "Pending Delivery"
                             }
-                            variant={sale.is_eligible ? "success" : "default"}
+                            variant={sale.is_eligible ? "success" : "warning"}
                           />
                         </YStack>
                         {can("sales", "view") ? (
