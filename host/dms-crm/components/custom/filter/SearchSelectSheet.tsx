@@ -99,10 +99,6 @@ const SearchSelectSheetComponent = ({
         alignItems="center"
         backgroundColor={inputBg}
         marginBottom="$3"
-        shadowColor="$black"
-        shadowOffset={{ width: 0, height: 4 }}
-        shadowOpacity={0.05}
-        shadowRadius={3.84}
       >
         <TextInput
           placeholder="Search..."

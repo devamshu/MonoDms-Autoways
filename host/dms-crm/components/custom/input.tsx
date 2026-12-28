@@ -25,12 +25,7 @@ export const AppInput = forwardRef<any, InputComponentProps>(
         // row must fill it rather than compete with it.
         flex={error ? undefined : flex}
         width={error ? "100%" : (width ?? "100%")}
-        {...(!noShadow && {
-          shadowColor: "$black",
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.05,
-          shadowRadius: 3.84,
-        })}
+        {...(!noShadow && {})}
       >
         <Input
           ref={ref}

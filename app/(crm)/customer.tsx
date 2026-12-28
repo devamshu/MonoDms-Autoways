@@ -3,20 +3,33 @@ import { useSlideOpen } from "@/components/auth/slideOpen";
 import { ScreenScrollView } from "@/components/workspace/screen-scroll-view";
 import { AddCustomerForm } from "@/host/dms-crm/app/customer/AddForm/add-customer-form";
 import { CustomerActionScreen } from "@/host/dms-crm/app/customer/viewDetail/CustomerActionScreen";
+import { useCrmPermissions } from "@/host/dms-crm/app/features/crm/permissions";
+import { NoAccess } from "@/host/dms-crm/components/custom/crm/noAccess";
 import { fetchCustomers } from "@/host/dms-crm/app/features/customer/store/customer.thunks";
 import { AddFormButton } from "@/host/dms-crm/components/custom/buttons/addFormButton";
-import { getCustomerColumns } from "@/host/dms-crm/components/custom/columns/customer.columns";
+import { ViewFilter } from "@/host/dms-crm/components/custom/filter/viewFilter";
+import { getInquiryColumns } from "@/host/dms-crm/components/custom/columns/inquiry.columns";
 import { useFilters } from "@/host/dms-crm/components/custom/filter/filterContext";
 import { buildTableApiParams } from "@/host/dms-crm/components/custom/table/buildFetchParams";
 import { TableMain } from "@/host/dms-crm/components/custom/table/main";
 import { FetchParams } from "@/host/dms-crm/components/custom/table/types";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { YStack } from "tamagui";
 
 const keyExtractor = (item: any) =>
   item?.id?.toString() ?? Math.random().toString();
 
+// Web CRM/Inquiry splits the list by lifecycle status.
+const STATUS_TABS = [
+  { key: "open", label: "Open" },
+  { key: "booked", label: "Booked" },
+  { key: "sold", label: "Sold" },
+  { key: "closed", label: "Closed" },
+  { key: "lost", label: "Lost" },
+];
+
 export default function CustomerScreen() {
+  const [status, setStatus] = useState("open");
   const dispatch = useAppDispatch();
   const { customers, count, loading } = useAppSelector(
     (state) => state.crmCustomer,
@@ -25,6 +38,7 @@ export default function CustomerScreen() {
   const { activeFilters } = useFilters();
   const { open } = useSlideOpen();
   const tableRef = useRef<any>(null);
+  const { can, isAdmin } = useCrmPermissions();
 
   const handleCustomerPress = useCallback(
     (id: string) => {
@@ -42,8 +56,8 @@ export default function CustomerScreen() {
   );
 
   const columns = useMemo(
-    () => getCustomerColumns(handleCustomerPress),
-    [handleCustomerPress],
+    () => getInquiryColumns(handleCustomerPress, isAdmin),
+    [handleCustomerPress, isAdmin],
   );
 
   const fetchData = useCallback(
@@ -51,17 +65,17 @@ export default function CustomerScreen() {
       dispatch(
         fetchCustomers({
           ...buildTableApiParams(params, activeFilters),
-          is_booked: "false",
+          status,
+          append: true,
         }),
       );
     },
-    [dispatch, activeFilters],
+    [dispatch, activeFilters, status],
   );
-
 
   const previousFiltersJson = useRef<string | null>(null);
   useEffect(() => {
-    const json = JSON.stringify(activeFilters);
+    const json = JSON.stringify([activeFilters, status]);
     if (previousFiltersJson.current === null) {
       previousFiltersJson.current = json;
       return;
@@ -69,10 +83,24 @@ export default function CustomerScreen() {
     if (previousFiltersJson.current === json) return;
     previousFiltersJson.current = json;
     tableRef.current?.refresh();
-  }, [activeFilters]);
+  }, [activeFilters, status]);
+
+  if (!can("inquiry", "view")) return <NoAccess />;
 
   return (
     <YStack flex={1} backgroundColor="$background">
+      <ViewFilter
+        groups={[
+          {
+            id: "view",
+            label: "Status",
+            options: STATUS_TABS,
+            value: status,
+            defaultValue: "open",
+            onChange: setStatus,
+          },
+        ]}
+      />
       <ScreenScrollView onRefresh={() => tableRef.current?.refresh()}>
         <TableMain
           ref={tableRef}
@@ -90,21 +118,12 @@ export default function CustomerScreen() {
           keyExtractor={keyExtractor}
           emptyMessage="No customers found"
           isLoading={loading}
-          defaultVisibleColumns={[
-            "sn",
-            "inq_no",
-            "name",
-            "contact",
-            "contact_person",
-            "inquiry_date",
-            "kind_name",
-            "status",
-            "assigned_to_name",
-          ]}
           showCard
         />
       </ScreenScrollView>
-      <AddFormButton component={<AddCustomerForm />} title="Add Inquiry" />
+      {can("inquiry", "add") && (
+        <AddFormButton component={<AddCustomerForm />} title="Add Inquiry" />
+      )}
     </YStack>
   );
 }

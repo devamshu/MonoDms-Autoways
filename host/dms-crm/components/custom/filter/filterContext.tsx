@@ -1,9 +1,34 @@
 // components/custom/filter/filterContext.tsx
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+} from "react";
 import { FilterConfig } from "./filter";
 
+/** A choice of what a screen shows (status, queue, section), picked in the drawer. */
+export interface ViewGroup {
+  id: string;
+  label: string;
+  /** `urgent` reddens an unselected option that needs attention. */
+  options: { key: string; label: string; urgent?: boolean }[];
+  value: string;
+  defaultValue: string;
+  /** The other filters belong to the current value, so changing it drops them. */
+  resetsFilters?: boolean;
+  onChange: (key: string) => void;
+}
+
 interface FilterContextType {
+  /** The focused screen's views. */
+  views: ViewGroup[];
+  setViews: (views: ViewGroup[]) => void;
+  /** The layout owns the drawer and registers how to open it. */
+  registerOpener: (open: () => void) => void;
+  openCurrentFilters: () => void;
   activeFilters: Record<string, any>;
   activeFilterCount: number;
   isFilterVisible: boolean;
@@ -13,6 +38,9 @@ interface FilterContextType {
   applyFilters: (filters: Record<string, any>) => void;
   resetFilters: () => void;
   clearAllFilters: () => void;
+  /** Set by a screen whose filters depend on what it is showing. */
+  screenFilterConfig: FilterConfig | null;
+  setScreenFilterConfig: (config: FilterConfig | null) => void;
 }
 
 const FilterContext = createContext<FilterContextType | undefined>(undefined);
@@ -29,6 +57,14 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
   const [currentFilterConfig, setCurrentFilterConfig] =
     useState<FilterConfig | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [screenFilterConfig, setScreenFilterConfig] =
+    useState<FilterConfig | null>(null);
+  const [views, setViews] = useState<ViewGroup[]>([]);
+  const opener = useRef<() => void>(() => {});
+  const registerOpener = useCallback((open: () => void) => {
+    opener.current = open;
+  }, []);
+  const openCurrentFilters = useCallback(() => opener.current(), []);
 
   // Load saved filters for a specific config
   const loadSavedFilters = useCallback(
@@ -175,6 +211,12 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
         applyFilters,
         resetFilters,
         clearAllFilters,
+        screenFilterConfig,
+        setScreenFilterConfig,
+        views,
+        setViews,
+        registerOpener,
+        openCurrentFilters,
       }}
     >
       {children}

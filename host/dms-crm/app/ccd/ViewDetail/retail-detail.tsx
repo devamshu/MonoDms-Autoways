@@ -1,6 +1,9 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Card, ScrollView, Spinner, Text, XStack, YStack } from "tamagui";
-import { useAppDispatch, useAppSelector } from "../../../../../app/features/hooks";
+import {
+  useAppDispatch,
+  useAppSelector,
+} from "../../../../../app/features/hooks";
 import { fetchSalesDetail } from "../../../app/features/ccd/store/ccd.thunks";
 import { CCDResponse } from "../../../app/features/ccd/types";
 import { formatDate } from "../../../app/utils/format/date";
@@ -23,7 +26,7 @@ function isConnected(res: CCDResponse): boolean {
 
 const CALL_STATUS_VARIANTS: Record<
   string,
-  "success" | "error" | "warning" | "info" | "default"
+  "success" | "error" | "warning" | "info" | "neutral"
 > = {
   connected: "success",
   "not connected": "error",
@@ -34,13 +37,13 @@ const CALL_STATUS_VARIANTS: Record<
 
 function getCallStatusVariant(
   status: string,
-): "success" | "error" | "warning" | "info" | "default" {
-  return CALL_STATUS_VARIANTS[status?.toLowerCase()] ?? "default";
+): "success" | "error" | "warning" | "info" | "neutral" {
+  return CALL_STATUS_VARIANTS[status?.toLowerCase()] ?? "info";
 }
 
 function getInquiryTypeVariant(
   inquiryType?: string,
-): "success" | "error" | "warning" | "info" | "default" | null {
+): "success" | "error" | "warning" | "info" | "neutral" | null {
   if (!inquiryType) return null;
   const type = inquiryType.toLowerCase();
   if (type.includes("false")) return "warning";

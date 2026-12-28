@@ -1,11 +1,17 @@
 import { AuthScreenWrapper } from "@/components/auth/authScreenWrapper";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable } from "react-native";
 import { Text, View, XStack, YStack } from "tamagui";
 import { useAppSelector } from "./features/hooks";
 import { RootState } from "./features/store";
-import { AVAILABLE_APPS, AppSelection, loadSelectedApp, saveSelectedApp } from "./utils/app-selection";
+import {
+  APP_SWITCHING_ENABLED,
+  AVAILABLE_APPS,
+  AppSelection,
+  loadSelectedApp,
+  saveSelectedApp,
+} from "./utils/app-selection";
 import { AppRoutes } from "./utils/navigation";
 import { Button } from "@/host/dms-management/components/custom/buttons/button";
 
@@ -49,6 +55,10 @@ export default function AppSelectionScreen() {
       setIsSaving(false);
     }
   };
+
+  if (!APP_SWITCHING_ENABLED) {
+    return isAuthenticated ? <Redirect href="/(crm)" /> : null;
+  }
 
   return (
     <AuthScreenWrapper showBack={false}>

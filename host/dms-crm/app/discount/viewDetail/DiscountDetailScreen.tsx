@@ -1,3 +1,6 @@
+import { formatNpr } from "../../utils/format/format";
+import { HeroCard } from "../../../components/custom/crm/detail";
+import { Tag } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { ScrollView } from "react-native";
 import { Spinner, Text, YStack } from "tamagui";
@@ -18,6 +21,7 @@ import {
   updateDiscountAmount,
 } from "../../features/discount/store/discount.thunks";
 import { formatValue } from "../../utils/validator/emptyFieldValidator";
+import { StatusBadge } from "../../../components/custom/badge";
 
 interface DiscountDetailScreenProps {
   id: string;
@@ -140,7 +144,18 @@ export function DiscountDetailScreen({ id }: DiscountDetailScreenProps) {
     <YStack flex={1} backgroundColor="$backgroundSecondary">
       <ScrollView>
         <YStack padding="$4" gap="$4">
+          <HeroCard
+            overline={
+              discount.vehicle_name && discount.vehicle_name !== "—"
+                ? discount.vehicle_name
+                : "Discount request"
+            }
+            title={formatNpr(discount.requested_discount_amount)}
+            caption={`Requested · ${discount.status_display || discount.status}`}
+          />
+
           <DetailCard
+            icon={Tag}
             title="General Info"
             rows={[
               { label: "Inquiry", value: formatValue(discount.inquiry) },
@@ -168,7 +183,12 @@ export function DiscountDetailScreen({ id }: DiscountDetailScreenProps) {
               { label: "Remarks", value: formatValue(discount.remarks) },
               {
                 label: "Status",
-                value: discount.status_display || discount.status,
+                value: (
+                  <StatusBadge
+                    status={discount.status}
+                    label={discount.status_display}
+                  />
+                ),
               },
             ]}
           />

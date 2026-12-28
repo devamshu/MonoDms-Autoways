@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, TouchableOpacity } from "react-native";
 import { Spinner, Text, XStack, YStack } from "tamagui";
 import { toast } from "../../../../../components/auth/toast";
-import { Badge } from "../../../components/custom/badge";
+import { Badge, StatusBadge } from "../../../components/custom/badge";
 import { DatePicker } from "../../../components/custom/datePicker";
 import { BottomDrawer } from "../../../components/custom/drawer";
 import { AppInput } from "../../../components/custom/input";
@@ -339,7 +339,9 @@ export function LogFollowupDrawer({
               borderColor="$inputBorderColor"
               textAlignVertical="top"
             />
-            <Hint>{"Can't be edited after saving. Add a note to correct it."}</Hint>
+            <Hint>
+              {"Can't be edited after saving. Add a note to correct it."}
+            </Hint>
           </YStack>
 
           {kindOptions.length > 0 && (
@@ -350,7 +352,9 @@ export function LogFollowupDrawer({
                 value={kindId}
                 onChange={setKindId}
               />
-              <Hint>{"If changed, the enquiry's temperature is updated too."}</Hint>
+              <Hint>
+                {"If changed, the enquiry's temperature is updated too."}
+              </Hint>
             </YStack>
           )}
 
@@ -544,14 +548,6 @@ export function RescheduleDrawer({
 }
 
 // ─── Schedule (Add Followup) ─────────────────────────────────────────────────
-
-const INQUIRY_STATUS_VARIANT = {
-  open: "info",
-  booked: "success",
-  sold: "success",
-  closed: "default",
-  lost: "error",
-} as const;
 
 interface ScheduleFollowupDrawerProps {
   open: boolean;
@@ -809,13 +805,7 @@ export function ScheduleFollowupDrawer({
               {state.inquiry.name}
             </Text>
             {state.inquiry.status && (
-              <Badge
-                label={
-                  state.inquiry.status.charAt(0).toUpperCase() +
-                  state.inquiry.status.slice(1)
-                }
-                variant={INQUIRY_STATUS_VARIANT[state.inquiry.status]}
-              />
+              <StatusBadge status={state.inquiry.status} />
             )}
           </XStack>
           {state.inquiry.vehicleLabel && (

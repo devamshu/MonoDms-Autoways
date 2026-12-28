@@ -5,7 +5,7 @@ import { useSlideOpen } from "../../../../components/auth/slideOpen";
 import {
   applyServerColumnMeta,
   getCcdInquiryColumns,
-  transformInquiryRows
+  transformInquiryRows,
 } from "../../components/custom/columns/ccd.columns";
 import { buildTableApiParams } from "../../components/custom/table/buildFetchParams";
 import { TableMain } from "../../components/custom/table/main";
@@ -125,6 +125,8 @@ export function CCDInquiryScreen({ moduleId }: CCDInquiryScreenProps) {
   return (
     <YStack flex={1}>
       <TableMain
+        // Its store holds one page; CCD is not released yet.
+        infiniteScroll={false}
         key={moduleId}
         columns={columns}
         data={transformedData}

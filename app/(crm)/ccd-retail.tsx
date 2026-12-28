@@ -1,5 +1,6 @@
-import { CCDModulePage } from "@/host/dms-crm/app/ccd/ccd-module-page";
+import { Redirect } from "expo-router";
 
+// CCD is hidden until V2.
 export default function CCDRetailPage() {
-  return <CCDModulePage moduleType="retail" />;
+  return <Redirect href="/(crm)" />;
 }

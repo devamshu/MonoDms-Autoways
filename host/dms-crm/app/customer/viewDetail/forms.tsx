@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { shallowEqual } from "react-redux";
-import { Alert, ActivityIndicator, TouchableOpacity } from "react-native";
+import { ActivityIndicator, TouchableOpacity } from "react-native";
 import { Trash2 } from "lucide-react-native";
 import { Button, Text, XStack, YStack } from "tamagui";
 import { useAppDispatch, useAppSelector } from "../../../../../app/features/hooks";
@@ -18,8 +18,6 @@ import { formatNpr } from "../../utils/format/format";
 import { customerApi } from "../../features/customer/api/customer.api";
 import { masterApi } from "../../features/master/api/master.api";
 import {
-  bookInquiry,
-  convertInquiry,
   createInquiryDealStatus,
   createInquiryFollowup,
   createInquiryNote,
@@ -45,8 +43,6 @@ import type {
   AddCustomerEmailPayload,
   AddCustomerPayload,
   AddCustomerPhonePayload,
-  BookInquiryPayload,
-  ConvertToDealPayload,
   CreatePaymentPayload,
   CreateQuotationPayload,
   CreateTestDrivePayload,
@@ -65,6 +61,7 @@ import type {
   MasterInquiryKind,
   MasterOption,
 } from "../../features/master/types";
+import { Field, FileField, pickImage } from "./fileField";
 import type { FollowupPayload } from "../../features/ccd/types";
 
 // Mirrors the web CRM/Inquiry forms (DetailsTabs). The drawer owns the scroll,
@@ -102,29 +99,6 @@ const errorMessage = (error: unknown, fallback: string): string => {
   }
   return fallback;
 };
-
-function Field({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <YStack gap="$2">
-      {required ? (
-        <RequiredLabel>{label}</RequiredLabel>
-      ) : (
-        <Text fontSize="$3" fontWeight="500" color="$color">
-          {label}
-        </Text>
-      )}
-      {children}
-    </YStack>
-  );
-}
 
 function SubmitButton({
   label,
@@ -624,742 +598,7 @@ export function ChangeKindForm({
   );
 }
 
-// ─── Convert to Deal ──────────────────────────────────────────────────────────
-// Vehicle → Variant → Color cascade backed by the scoped dropdown endpoints
-// (not /dms-vehicle/), then year (+ optional discount), mirroring web
-// CRM/Inquiry's vehicle drawer.
-export function ConvertToDealForm({
-  inquiryId,
-  vehicleDetail,
-  onDone,
-}: {
-  inquiryId: string;
-  /** The inquiry's currently selected vehicle (vehicle_details[0]), if any. */
-  vehicleDetail?: VehicleDetail | null;
-  onDone: () => void;
-}) {
-  const dispatch = useAppDispatch();
-  const [vehicles, setVehicles] = useState<MasterOption[]>([]);
-  const [variants, setVariants] = useState<MasterOption[]>([]);
-  const [colors, setColors] = useState<MasterOption[]>([]);
-  // Prefill from the inquiry's selection so the user only adjusts what changed.
-  const [vehicle, setVehicle] = useState(() =>
-    vehicleDetail?.vehicle != null ? String(vehicleDetail.vehicle) : "",
-  );
-  const [variant, setVariant] = useState(() =>
-    vehicleDetail?.variant != null ? String(vehicleDetail.variant) : "",
-  );
-  const [color, setColor] = useState(() =>
-    vehicleDetail?.color != null ? String(vehicleDetail.color) : "",
-  );
-  const [year, setYear] = useState(vehicleDetail?.manufacturing_year ?? "");
-  const [hasDiscount, setHasDiscount] = useState(false);
-  const [discount, setDiscount] = useState("");
-  const [vehiclesLoading, setVehiclesLoading] = useState(true);
-  const [variantsLoading, setVariantsLoading] = useState(false);
-  const [colorsLoading, setColorsLoading] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    masterApi
-      .fetchVehicles()
-      .then((res) => {
-        if (active && res.success && res.data) {
-          setVehicles(res.data.map((v) => ({ id: v.id, name: v.name })));
-        }
-      })
-      .finally(() => {
-        if (active) setVehiclesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    setVariants([]);
-    if (!vehicle) return;
-    let active = true;
-    setVariantsLoading(true);
-    masterApi
-      .fetchVariantsByVehicle(vehicle)
-      .then((res) => {
-        if (active && res.success && res.data) setVariants(res.data);
-      })
-      .finally(() => {
-        if (active) setVariantsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [vehicle]);
-
-  useEffect(() => {
-    if (!vehicle || !variant) {
-      setColors([]);
-      return;
-    }
-    let active = true;
-    setColorsLoading(true);
-    masterApi
-      .fetchColorsByVehicleVariant(vehicle, variant)
-      .then((res) => {
-        if (active && res.success && res.data) setColors(res.data);
-      })
-      .finally(() => {
-        if (active) setColorsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [vehicle, variant]);
-
-  const vehicleName = vehicles.find((v) => String(v.id) === vehicle)?.name;
-  const variantName = variants.find((v) => String(v.id) === variant)?.name;
-  const colorName = colors.find((c) => String(c.id) === color)?.name;
-
-  const submit = () => {
-    if (!vehicle || !variant || !color || !year.trim()) {
-      toast.error("Please select vehicle, variant, color and year");
-      return;
-    }
-    if (hasDiscount && !discount.trim()) {
-      toast.error("Discount amount is required");
-      return;
-    }
-    setConfirmOpen(true);
-  };
-
-  const confirm = async () => {
-    setLoading(true);
-    try {
-      const yearValue = year.trim().replace(/\//g, "-");
-      const formattedYear = /^\d{4}$/.test(yearValue)
-        ? `${yearValue}-01-01`
-        : yearValue;
-      const payload: ConvertToDealPayload = {
-        vehicle: Number(vehicle),
-        variant: Number(variant),
-        color: Number(color),
-        year: formattedYear,
-      };
-      if (hasDiscount && discount.trim()) {
-        payload.discount_amount = Number(discount);
-      }
-      const result = await dispatch(
-        convertInquiry({ inquiryId, payload }),
-      ).unwrap();
-      toast.success(result?.message || "Inquiry successfully converted to deal");
-      setConfirmOpen(false);
-      onDone();
-    } catch (error) {
-      toast.error(errorMessage(error, "Failed to convert to deal"));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <YStack gap="$4">
-      <Field label="Vehicle" required>
-        <Dropdown
-          placeholder="Select vehicle"
-          options={vehicles.map(toOption)}
-          value={vehicle}
-          onChange={(v) => {
-            setVehicle(v);
-            setVariant("");
-            setColor("");
-          }}
-          loading={vehiclesLoading}
-        />
-      </Field>
-
-      <Field label="Variant" required>
-        <Dropdown
-          placeholder={vehicle ? "Select variant" : "Select a vehicle first"}
-          options={variants.map(toOption)}
-          value={variant}
-          onChange={(v) => {
-            setVariant(v);
-            setColor("");
-          }}
-          loading={variantsLoading}
-          disabled={!vehicle}
-        />
-      </Field>
-
-      <Field label="Color" required>
-        <Dropdown
-          placeholder={variant ? "Select color" : "Select a variant first"}
-          options={colors.map(toOption)}
-          value={color}
-          onChange={setColor}
-          loading={colorsLoading}
-          disabled={!variant}
-        />
-      </Field>
-
-      <Field label="Model Year" required>
-        <AppInput
-          placeholder="e.g. 2025 or 2025-01-01"
-          value={year}
-          onChangeText={setYear}
-        />
-      </Field>
-
-      <RadioGroup
-        label="Discount"
-        options={[
-          { label: "No", value: "no" },
-          { label: "Yes", value: "yes" },
-        ]}
-        value={hasDiscount ? "yes" : "no"}
-        onChange={(v) => setHasDiscount(v === "yes")}
-      />
-
-      {hasDiscount ? (
-        <Field label="Discount Amount" required>
-          <AppInput
-            placeholder="Enter discount amount (NPR)"
-            keyboardType="numeric"
-            value={discount}
-            onChangeText={setDiscount}
-          />
-        </Field>
-      ) : null}
-
-      <SubmitButton label="Convert to Deal" loading={loading} onPress={submit} />
-
-      <GenericModal
-        isOpen={confirmOpen}
-        variant="confirmCancel"
-        title="Convert to Deal"
-        description={`Convert this inquiry to a deal with:\n${selectedSummary(vehicleName, variantName, colorName, year)}`}
-        confirmText="Convert"
-        loading={loading}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={confirm}
-      />
-    </YStack>
-  );
-}
-
-// ─── Perform Booking ──────────────────────────────────────────────────────────
-// Mirrors web CRM/Inquiry's book drawer. Goes up as multipart because of the
-// optional document + exchange-vehicle bluebook images.
-const COVERED_BY_OPTIONS = [
-  { label: "Company", value: "company" },
-  { label: "Customer", value: "customer" },
-];
-
-// The backend has no "is_bank" flag, so bank-related modes are matched by name
-// — same list as web.
-const BANK_RELATED_PAYMENT_MODES = new Set([
-  "bank transfer",
-  "bank finance",
-  "letter of credit",
-]);
-
-interface ExchangeEntry {
-  name: string;
-  model_year: string;
-  valuation_amount: string;
-  registration_number: string;
-  bluebook_image: UploadFile | null;
-}
-
-const emptyExchangeEntry = (): ExchangeEntry => ({
-  name: "",
-  model_year: "",
-  valuation_amount: "",
-  registration_number: "",
-  bluebook_image: null,
-});
-
-async function pickImage(): Promise<UploadFile | null> {
-  try {
-    const ImagePicker = await import("expo-image-picker");
-    const permission =
-      await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert("Permission required", "Gallery permission is required.");
-      return null;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.8,
-    });
-    if (result.canceled || !result.assets?.length) return null;
-    const asset = result.assets[0];
-    return {
-      uri: asset.uri,
-      name: asset.fileName ?? asset.uri.split("/").pop() ?? "upload.jpg",
-      type: asset.mimeType ?? "image/jpeg",
-    };
-  } catch {
-    Alert.alert("Error", "Failed to pick an image. Please try again.");
-    return null;
-  }
-}
-
-function FileField({
-  label,
-  value,
-  required,
-  onPick,
-  onClear,
-}: {
-  label: string;
-  value: UploadFile | null;
-  required?: boolean;
-  onPick: () => void;
-  onClear: () => void;
-}) {
-  return (
-    <Field label={label} required={required}>
-      <XStack gap="$2" alignItems="center">
-        <Button
-          flex={1}
-          onPress={onPick}
-          backgroundColor="$inputBackground"
-          borderWidth={1}
-          borderColor="$inputBorderColor"
-          height={46}
-          borderRadius={12}
-          pressStyle={{ opacity: 0.8 }}
-        >
-          <Text numberOfLines={1} color="$descriptionText" fontSize="$3">
-            {value ? value.name : "Choose image"}
-          </Text>
-        </Button>
-        {value ? (
-          <TouchableOpacity onPress={onClear} hitSlop={8}>
-            <Text color="$error" fontSize="$3" fontWeight="600">
-              Remove
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-      </XStack>
-    </Field>
-  );
-}
-
-export function BookForm({
-  inquiryId,
-  onDone,
-}: {
-  inquiryId: string;
-  onDone: () => void;
-}) {
-  const dispatch = useAppDispatch();
-  const [paymentModes, setPaymentModes] = useState<MasterOption[]>([]);
-  const [paymentModesLoading, setPaymentModesLoading] = useState(true);
-  const [form, setForm] = useState({
-    deal_amount: "",
-    booking_amount: "",
-    credit_period_days: "",
-    payment_mode: "",
-    bank: "",
-    notes: "",
-    insurance_covered_by: "",
-    insurance_company_name: "",
-    road_tax_covered_by: "",
-    route_permit_covered_by: "",
-    pan_vat_no: "",
-  });
-  const [document, setDocument] = useState<UploadFile | null>(null);
-  const [exchanges, setExchanges] = useState<ExchangeEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
-  const set = (key: keyof typeof form, value: string) =>
-    setForm((prev) => ({ ...prev, [key]: value }));
-
-  useEffect(() => {
-    let active = true;
-    masterApi
-      .fetchPaymentModes()
-      .then((res) => {
-        if (active && res.success && res.data) setPaymentModes(res.data);
-      })
-      .finally(() => {
-        if (active) setPaymentModesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const isBankRelated = BANK_RELATED_PAYMENT_MODES.has(
-    paymentModes
-      .find((m) => String(m.id) === form.payment_mode)
-      ?.name.trim()
-      .toLowerCase() ?? "",
-  );
-
-  const validate = (): string | null => {
-    const deal = Number(form.deal_amount);
-    const booking = Number(form.booking_amount);
-    if (!form.deal_amount.trim() || Number.isNaN(deal) || deal <= 0) {
-      return "Deal amount is required and must be positive";
-    }
-    if (!form.booking_amount.trim() || Number.isNaN(booking) || booking <= 0) {
-      return "Booking amount is required and must be positive";
-    }
-    if (booking > deal) return "Booking amount cannot exceed deal amount";
-    if (form.credit_period_days.trim() && !/^\d+$/.test(form.credit_period_days.trim())) {
-      return "Credit period must be a whole number of days";
-    }
-    if (!form.payment_mode) return "Payment mode is required";
-    if (!form.insurance_covered_by) return "Select who covers insurance";
-    if (form.insurance_covered_by === "company" && !form.insurance_company_name.trim()) {
-      return "Insurance company name is required";
-    }
-    if (!form.road_tax_covered_by) return "Select who covers road tax";
-    if (!form.route_permit_covered_by) return "Select who covers route permit";
-    if (form.pan_vat_no.trim() && !/^\d{9}$/.test(form.pan_vat_no.trim())) {
-      return "PAN/VAT number must be 9 digits";
-    }
-    for (const entry of exchanges) {
-      if (
-        !entry.name.trim() ||
-        !entry.model_year.trim() ||
-        !entry.valuation_amount.trim() ||
-        !entry.registration_number.trim()
-      ) {
-        return "Fill all exchange vehicle fields";
-      }
-      if (!entry.bluebook_image) {
-        return "Upload the bluebook image for each exchange vehicle";
-      }
-    }
-    return null;
-  };
-
-  const submit = () => {
-    const error = validate();
-    if (error) {
-      toast.error(error);
-      return;
-    }
-    setConfirmOpen(true);
-  };
-
-  const confirm = async () => {
-    setLoading(true);
-    try {
-      const payload: BookInquiryPayload = {
-        deal_amount: Number(form.deal_amount),
-        booking_amount: Number(form.booking_amount),
-        payment_mode: Number(form.payment_mode),
-        insurance_covered_by: form.insurance_covered_by as "company" | "customer",
-        road_tax_covered_by: form.road_tax_covered_by as "company" | "customer",
-        route_permit_covered_by: form.route_permit_covered_by as
-          | "company"
-          | "customer",
-        ...(form.credit_period_days.trim()
-          ? { credit_period_days: Number(form.credit_period_days) }
-          : {}),
-        ...(isBankRelated && form.bank.trim() ? { bank: form.bank.trim() } : {}),
-        ...(document ? { document } : {}),
-        ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
-        ...(form.insurance_covered_by === "company"
-          ? { insurance_company_name: form.insurance_company_name.trim() }
-          : {}),
-        ...(form.pan_vat_no.trim() ? { pan_vat_no: form.pan_vat_no.trim() } : {}),
-        ...(exchanges.length
-          ? {
-              exchange_vehicles: exchanges.map((e) => ({
-                name: e.name.trim(),
-                model_year: Number(e.model_year),
-                valuation_amount: Number(e.valuation_amount),
-                registration_number: e.registration_number.trim(),
-                ...(e.bluebook_image ? { bluebook_image: e.bluebook_image } : {}),
-              })),
-            }
-          : {}),
-      };
-      const result = await dispatch(
-        bookInquiry({ inquiryId, payload }),
-      ).unwrap();
-      toast.success(result?.message || "Booking submitted, pending approval");
-      setConfirmOpen(false);
-      onDone();
-    } catch (error) {
-      toast.error(errorMessage(error, "Failed to book inquiry"));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const paymentModeNameForConfirm =
-    paymentModes.find((m) => String(m.id) === form.payment_mode)?.name ?? "—";
-
-  return (
-    <YStack gap="$4">
-      <Field label="Deal Amount" required>
-        <AppInput
-          placeholder="Agreed total deal price (NPR)"
-          keyboardType="numeric"
-          value={form.deal_amount}
-          onChangeText={(v) => set("deal_amount", v)}
-        />
-      </Field>
-
-      <Field label="Booking Amount" required>
-        <AppInput
-          placeholder="Amount received now (NPR)"
-          keyboardType="numeric"
-          value={form.booking_amount}
-          onChangeText={(v) => set("booking_amount", v)}
-        />
-      </Field>
-
-      <Field label="Credit Period (in days)">
-        <AppInput
-          placeholder="e.g. 30"
-          keyboardType="numeric"
-          value={form.credit_period_days}
-          onChangeText={(v) => set("credit_period_days", v)}
-        />
-      </Field>
-
-      <Field label="Payment Mode" required>
-        <Dropdown
-          placeholder="Select payment mode"
-          options={paymentModes.map(toOption)}
-          value={form.payment_mode}
-          onChange={(v) => set("payment_mode", v)}
-          loading={paymentModesLoading}
-        />
-      </Field>
-
-      {isBankRelated ? (
-        <Field label="Bank">
-          <AppInput
-            placeholder="Enter bank name"
-            value={form.bank}
-            onChangeText={(v) => set("bank", v)}
-          />
-        </Field>
-      ) : null}
-
-      <FileField
-        label="Document (payment proof)"
-        value={document}
-        onPick={async () => setDocument(await pickImage())}
-        onClear={() => setDocument(null)}
-      />
-
-      <Field label="Notes">
-        <AppInput
-          placeholder="Additional notes (optional)"
-          value={form.notes}
-          onChangeText={(v) => set("notes", v)}
-          multiline
-          numberOfLines={3}
-          height={90}
-        />
-      </Field>
-
-      <RadioGroup
-        label="Insurance Covered By"
-        required
-        options={COVERED_BY_OPTIONS}
-        value={form.insurance_covered_by}
-        onChange={(v) => set("insurance_covered_by", v)}
-      />
-
-      {form.insurance_covered_by === "company" ? (
-        <Field label="Insurance Company Name" required>
-          <AppInput
-            placeholder="Enter insurance company name"
-            value={form.insurance_company_name}
-            onChangeText={(v) => set("insurance_company_name", v)}
-          />
-        </Field>
-      ) : null}
-
-      <RadioGroup
-        label="Road Tax Covered By"
-        required
-        options={COVERED_BY_OPTIONS}
-        value={form.road_tax_covered_by}
-        onChange={(v) => set("road_tax_covered_by", v)}
-      />
-
-      <RadioGroup
-        label="Route Permit Covered By"
-        required
-        options={COVERED_BY_OPTIONS}
-        value={form.route_permit_covered_by}
-        onChange={(v) => set("route_permit_covered_by", v)}
-      />
-
-      <Field label="PAN/VAT No.">
-        <AppInput
-          placeholder="Enter PAN/VAT number"
-          keyboardType="numeric"
-          value={form.pan_vat_no}
-          onChangeText={(v) => set("pan_vat_no", v)}
-        />
-      </Field>
-
-      <YStack gap="$3">
-        <Text fontSize="$3" fontWeight="500" color="$color">
-          Exchange Vehicles
-        </Text>
-        {exchanges.map((entry, index) => (
-          <YStack
-            key={index}
-            gap="$3"
-            padding="$3"
-            borderWidth={1}
-            borderColor="$outline"
-            borderRadius={12}
-          >
-            <XStack justifyContent="space-between" alignItems="center">
-              <Text fontSize="$3" fontWeight="600" color="$color">
-                Exchange Vehicle {index + 1}
-              </Text>
-              <TouchableOpacity
-                onPress={() =>
-                  setExchanges((prev) => prev.filter((_, i) => i !== index))
-                }
-                hitSlop={8}
-              >
-                <Text color="$error" fontSize="$3" fontWeight="600">
-                  Remove
-                </Text>
-              </TouchableOpacity>
-            </XStack>
-
-            <Field label="Name" required>
-              <AppInput
-                placeholder="Enter exchange vehicle name"
-                value={entry.name}
-                onChangeText={(v) =>
-                  setExchanges((prev) =>
-                    prev.map((e, i) => (i === index ? { ...e, name: v } : e)),
-                  )
-                }
-              />
-            </Field>
-            <Field label="Model Year" required>
-              <AppInput
-                placeholder="e.g. 2019"
-                keyboardType="numeric"
-                value={entry.model_year}
-                onChangeText={(v) =>
-                  setExchanges((prev) =>
-                    prev.map((e, i) =>
-                      i === index ? { ...e, model_year: v } : e,
-                    ),
-                  )
-                }
-              />
-            </Field>
-            <Field label="Valuation Amount" required>
-              <AppInput
-                placeholder="Enter valuation amount (NPR)"
-                keyboardType="numeric"
-                value={entry.valuation_amount}
-                onChangeText={(v) =>
-                  setExchanges((prev) =>
-                    prev.map((e, i) =>
-                      i === index ? { ...e, valuation_amount: v } : e,
-                    ),
-                  )
-                }
-              />
-            </Field>
-            <Field label="Registration Number" required>
-              <AppInput
-                placeholder="Enter registration number"
-                value={entry.registration_number}
-                onChangeText={(v) =>
-                  setExchanges((prev) =>
-                    prev.map((e, i) =>
-                      i === index ? { ...e, registration_number: v } : e,
-                    ),
-                  )
-                }
-              />
-            </Field>
-            <FileField
-              label="Bluebook Image (First Page)"
-              required
-              value={entry.bluebook_image}
-              onPick={async () => {
-                const file = await pickImage();
-                if (!file) return;
-                setExchanges((prev) =>
-                  prev.map((e, i) =>
-                    i === index ? { ...e, bluebook_image: file } : e,
-                  ),
-                );
-              }}
-              onClear={() =>
-                setExchanges((prev) =>
-                  prev.map((e, i) =>
-                    i === index ? { ...e, bluebook_image: null } : e,
-                  ),
-                )
-              }
-            />
-          </YStack>
-        ))}
-        <Button
-          onPress={() => setExchanges((prev) => [...prev, emptyExchangeEntry()])}
-          backgroundColor="transparent"
-          borderWidth={1}
-          borderColor="$primary"
-          height={46}
-          borderRadius={12}
-          pressStyle={{ opacity: 0.8 }}
-        >
-          <Text color="$primary" fontWeight="600">
-            Add Exchange Vehicle
-          </Text>
-        </Button>
-      </YStack>
-
-      <SubmitButton label="Perform Booking" loading={loading} onPress={submit} />
-
-      <GenericModal
-        isOpen={confirmOpen}
-        variant="confirmCancel"
-        title="Confirm Booking"
-        description={`Deal Amount: ${form.deal_amount}\nBooking Amount: ${form.booking_amount}\nPayment Mode: ${paymentModeNameForConfirm}${
-          exchanges.length ? `\nExchange Vehicles: ${exchanges.length}` : ""
-        }`}
-        confirmText="Confirm Booking"
-        loading={loading}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={confirm}
-      />
-    </YStack>
-  );
-}
-
-function selectedSummary(
-  vehicle?: string,
-  variant?: string,
-  color?: string,
-  year?: string,
-): string {
-  return [
-    vehicle ? `Vehicle: ${vehicle}` : null,
-    variant ? `Variant: ${variant}` : null,
-    color ? `Color: ${color}` : null,
-    year ? `Year: ${year}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
+export { BookForm } from "./BookForm";
 
 // ─── Edit Customer ────────────────────────────────────────────────────────────
 // Mirrors web CRM/Inquiry's CustomerDrawer in edit mode: the same field set as
@@ -2138,10 +1377,13 @@ const dealerStockLabel = (item: DealerStockItem): string => {
 export function AddTestDriveForm({
   inquiryId,
   dealerId,
+  dmsVehicleIds,
   onDone,
 }: {
   inquiryId: string;
   dealerId: number | null;
+  /** The lead's vehicles; the server rejects a test drive on any other. */
+  dmsVehicleIds: number[];
   onDone: () => void;
 }) {
   const dispatch = useAppDispatch();
@@ -2170,8 +1412,11 @@ export function AddTestDriveForm({
       .fetchAvailableDealerStock(dealerId)
       .then((res) => {
         if (!active) return;
+        const matching = (res.data ?? []).filter((item) =>
+          dmsVehicleIds.includes(Number(item.dms_vehicle?.id)),
+        );
         setStocks(
-          (res.data ?? []).map((item) => ({
+          matching.map((item) => ({
             label: dealerStockLabel(item),
             value: String(item.id),
           })),
@@ -2183,7 +1428,7 @@ export function AddTestDriveForm({
     return () => {
       active = false;
     };
-  }, [dealerId]);
+  }, [dealerId, dmsVehicleIds]);
 
   // Web keeps kms read-only, derived from the two meter readings.
   const kms =
@@ -2243,6 +1488,11 @@ export function AddTestDriveForm({
           onChange={setVehicleId}
           loading={stocksLoading}
         />
+        {!stocksLoading && !stocks.length ? (
+          <Text fontSize="$2" color="$secondaryText">
+            No unit in stock matches this inquiry's vehicle and model year.
+          </Text>
+        ) : null}
       </Field>
 
       <Field label="Reported By">

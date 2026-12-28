@@ -72,6 +72,8 @@ export function CCDPsfScreen({ moduleId }: CCDPsfScreenProps) {
   return (
     <YStack flex={1}>
       <TableMain
+        // Its store holds one page; CCD is not released yet.
+        infiniteScroll={false}
         key={moduleId}
         columns={columns}
         data={transformedData}

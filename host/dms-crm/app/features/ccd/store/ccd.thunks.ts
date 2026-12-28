@@ -210,7 +210,12 @@ export const updateCCDResponse = createAsyncThunk<
 // ============ Followups ============
 
 export const fetchFollowups = createAsyncThunk<
-  { count: number; results: Followup[]; next: string | null; previous: string | null },
+  {
+    count: number;
+    results: Followup[];
+    next: string | null;
+    previous: string | null;
+  },
   FollowupListParams | undefined,
   { rejectValue: string }
 >("ccd/fetchFollowups", async (params, { rejectWithValue }) => {
@@ -235,7 +240,9 @@ export const fetchFollowupTabCounts = createAsyncThunk<
     if (response.success && response.data) {
       return response.data;
     }
-    return rejectWithValue(response.message || "Failed to fetch followup counts");
+    return rejectWithValue(
+      response.message || "Failed to fetch followup counts",
+    );
   } catch (error) {
     return rejectWithValue(getErrorMessage(error));
   }
@@ -253,7 +260,8 @@ export const refreshFollowups = createAsyncThunk<
     getState() as { crmCcd: { followupParams?: FollowupListParams } }
   ).crmCcd.followupParams;
   await Promise.all([
-    dispatch(fetchFollowups(params)),
+    // From the top: the change may have moved rows between pages.
+    dispatch(fetchFollowups(params && { ...params, page: 1 })),
     dispatch(fetchFollowupTabCounts()),
   ]);
 });
@@ -286,7 +294,9 @@ export const rescheduleFollowup = createAsyncThunk<
       await dispatch(refreshFollowups());
       return;
     }
-    return rejectWithValue(response.message || "Failed to reschedule follow-up");
+    return rejectWithValue(
+      response.message || "Failed to reschedule follow-up",
+    );
   } catch (error) {
     return rejectWithValue(getErrorMessage(error));
   }

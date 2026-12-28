@@ -1,36 +1,35 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-} from "react-native";
-import { ScrollView, Text, XStack, YStack, useTheme } from "tamagui";
+import { ComponentProps, ReactNode, useEffect, useMemo, useState } from "react";
+import { Text, XStack, YStack } from "tamagui";
 import {
   Calendar,
+  CalendarCheck,
   Car,
-  ChevronRight,
   Eye,
   FileText,
   Folder,
   FolderOpen,
+  Ban,
   Lock,
+  LockOpen,
+  ThumbsDown,
   MessageSquare,
   Package,
   Pencil,
-  Repeat,
   Shuffle,
   StickyNote,
   Tag,
-  Undo2,
+  Truck,
+  XCircle,
   Wallet,
   List,
 } from "lucide-react-native";
-import { Badge, statusBadgeVariant } from "../../../components/custom/badge";
+import { Badge, getBadgeVariant } from "../../../components/custom/badge";
+import {
+  ActionSections,
+  type ActionItem,
+} from "../../../components/custom/crm/actionMenu";
 import { CustomerDetailScreen } from "./CustomerDetailScreen";
 import {
-  ActivityView,
   DiscountView,
   DocumentView,
   NotesView,
@@ -41,7 +40,6 @@ import {
   TestDriveView,
 } from "./views";
 import {
-  AddActivityForm,
   AddDealStatusForm,
   AddNoteForm,
   AddPaymentForm,
@@ -50,99 +48,56 @@ import {
   AddTestDriveForm,
   BookForm,
   ChangeKindForm,
-  ConvertToDealForm,
   EditCustomerForm,
   ReviewForm,
 } from "./forms";
 import { GenericModal } from "../../../components/custom/model/genericModal";
+import { cancelInquiryKindChange } from "../../features/customer/store/customer.thunks";
+import { crmApi, errorText } from "../../features/crm/api";
 import {
-  cancelInquiryKindChange,
-  requestInquiryClosure,
-  revertInquiryStage,
-} from "../../features/customer/store/customer.thunks";
+  useCrmPermissions,
+  type CrmPermissions,
+} from "../../features/crm/permissions";
+import { PanelBody, ReasonForm } from "../../../components/custom/crm/panel";
+import { LeadFollowups, ReopenForm } from "./leadActions";
+import { BookingDetail } from "../../booking/BookingDetail";
+import { DeliveryDetail } from "../../delivery/DeliveryDetail";
 import { toast } from "../../../components/custom/toast";
+import { formatNpr } from "../../utils/format/format";
 import { clearCustomerResources } from "../../features/customer/store/customer.slice";
-import { useAppDispatch, useAppSelector } from "../../../../../app/features/hooks";
+import { useAppDispatch } from "../../../../../app/features/hooks";
 import { useSlideOpen } from "../../../../../components/auth/slideOpen";
 import type { Customer } from "../../features/customer/types";
 
-// Mirrors Inquiry.revert_stage() on the backend (see web CRM/Inquiry).
-const REVERTIBLE_STATUSES = new Set([
-  "Booked",
-  "Booking Rejected",
-  "Booking Pending",
-  "Converted to Deal",
-]);
+const LOST_REASONS = [
+  { label: "Not Interested", value: "not_interested" },
+  { label: "Price Too High", value: "price_too_high" },
+  { label: "Bought Elsewhere", value: "bought_elsewhere" },
+  { label: "Unresponsive", value: "unresponsive" },
+  { label: "Missed Lost", value: "missed_lost" },
+  { label: "Other", value: "other" },
+];
+
+const CLOSE_REASONS = [
+  { label: "Invalid", value: "invalid" },
+  { label: "Duplicate", value: "duplicate" },
+  { label: "Fake Inquiry", value: "fake_inquiry" },
+];
 
 const resolveStatus = (customer: Customer): string =>
-  customer.status ??
-  (customer.is_converted_to_deal ? "Converted to Deal" : "Open");
+  (customer.status ?? "open").toLowerCase();
 
-const PANEL_FLEX_STYLE = { flex: 1 } as const;
-const PANEL_CONTENT_STYLE = { padding: 16 } as const;
-const ROW_ENABLED_STYLE = { opacity: 1 } as const;
-const ROW_DISABLED_STYLE = { opacity: 0.4 } as const;
+const titleCase = (value: string) =>
+  value.charAt(0).toUpperCase() + value.slice(1);
 
-const previousStageName = (status: string): string =>
-  status === "Converted to Deal" ? "Open" : "Converted to Deal";
+const PENDING = "Pending approval";
+const retry = (rejected: boolean) =>
+  rejected ? "Last request was rejected" : undefined;
 
-// ─── Permission gating ────────────────────────────────────────────────────────
-// Compact port of the web permission engine (core/permissions/permissionMap).
-// Codenames are Django's `<action>_<model>`; /users/auth/me/ groups them by
-// model. Kept local because the menu is the only screen that gates actions.
-const CRUD_ACTIONS = ["view", "add", "change", "delete"] as const;
-
-function buildPermissionMap(
-  permissions?: Record<string, string[]>,
-): Record<string, Record<string, boolean>> {
-  const map: Record<string, Record<string, boolean>> = {};
-  for (const [model, codenames] of Object.entries(permissions ?? {})) {
-    const actions: Record<string, boolean> = {};
-    for (const codename of codenames) {
-      const prefix = CRUD_ACTIONS.find((p) => codename === `${p}_${model}`);
-      actions[prefix ?? codename] = true;
-    }
-    map[model] = actions;
-  }
-  return map;
-}
-
-// View-implies-others, same as the web engine.
-function canPerformAction(
-  map: Record<string, Record<string, boolean>>,
-  isSuperuser: boolean,
-  module: string,
-  action: string,
-): boolean {
-  if (isSuperuser) return true;
-  const actions = map[module];
-  if (!actions) return false;
-  if (action === "view") return !!actions.view;
-  return !!actions.view && !!actions[action];
-}
-
-// Mirrors the confirmation copy in web CRM/Inquiry.
-function confirmDescription(
-  customer: Customer | null,
-  action: "revert" | "closure" | "cancelKind" | null,
-  status: string,
-): string {
-  if (!customer || !action) return "";
-  if (action === "cancelKind") {
-    return "This will discard the pending kind change request for this inquiry.";
-  }
-  if (action === "revert") {
-    return status === "Converted to Deal"
-      ? "This will move the inquiry back to Open, undoing its conversion to a deal."
-      : "This will undo the inquiry's current booking (including its booking payment record) and move it back to Converted to Deal.";
-  }
-  const deal =
-    customer.deal_amount != null ? String(Number(customer.deal_amount)) : "N/A";
-  const paid = String(customer.total_payments_made ?? 0);
-  return `Deal Amount: ${deal}\nTotal Paid: ${paid}\n\nRequesting closure will apply immediately if you can already approve closures, otherwise it will need admin/upper-management approval.`;
-}
+type ConfirmKey = "closure" | "cancelKind";
 
 type ActionKey =
+  | ConfirmKey
   | "details"
   | "edit"
   | "activity"
@@ -152,282 +107,227 @@ type ActionKey =
   | "quotation"
   | "documents"
   | "review"
-  | "convert"
   | "book"
+  | "viewBooking"
+  | "viewDelivery"
+  | "cancelBooking"
   | "payment"
   | "discount"
   | "salesDocuments"
   | "stockSales"
-  | "revert"
-  | "closure"
-  | "changeKind"
-  | "cancelKind";
-
-interface ActionItem {
-  key: ActionKey;
-  label: string;
-  Icon: typeof Eye;
-  enabled: boolean;
-  info?: string;
-}
+  | "markLost"
+  | "closeLead"
+  | "cancelSale"
+  | "reopen"
+  | "changeKind";
 
 interface ActionSection {
   title: string;
-  items: ActionItem[];
+  items: ActionItem<ActionKey>[];
 }
 
 interface InquiryPermissions {
   isAdmin: boolean;
-  canView: boolean;
-  canChange: boolean;
+  can: CrmPermissions["can"];
 }
 
 function buildSections(
-  customer: Customer | null,
+  customer: Customer,
   perms: InquiryPermissions,
 ): ActionSection[] {
-  if (!customer) return [];
-
   const status = resolveStatus(customer);
-  const isClosed = status === "Closed";
-  const isConverted = !!customer.is_converted_to_deal;
-  const isBooked = !!customer.is_booked;
+  const isDead = status === "closed" || status === "lost";
   const bookingApproval = customer.booking_approval_status ?? null;
-  const revertApproval = customer.revert_stage_approval_status ?? null;
-  const closureApproval = customer.closure_approval_status ?? null;
-  const kindChangeApproval = customer.kind_change_approval_status ?? null;
-  const dealAmount =
-    customer.deal_amount != null ? Number(customer.deal_amount) : null;
-  const totalPaid = customer.total_payments_made ?? 0;
+  const canView = perms.can("inquiry", "view");
+  const canAct = perms.isAdmin || canView;
 
-  const records: ActionItem[] = [
-    { key: "activity", label: "Activity", Icon: Calendar, enabled: true },
-    { key: "notes", label: "Notes", Icon: StickyNote, enabled: true },
-    { key: "status", label: "Deal Status", Icon: List, enabled: true },
-    { key: "testDrive", label: "Test Drive", Icon: Car, enabled: true },
-    { key: "quotation", label: "Quotation", Icon: FileText, enabled: true },
-    { key: "documents", label: "Documents", Icon: Folder, enabled: true },
-  ];
+  const item = (
+    key: ActionKey,
+    label: string,
+    Icon: typeof Eye,
+    info?: string,
+    enabled = true,
+  ): ActionItem<ActionKey> => ({ key, label, Icon, info, enabled });
 
-  const customerItems: ActionItem[] = [
-    { key: "details", label: "View Details", Icon: Eye, enabled: true },
-  ];
-  // Edit needs inquiry change rights (web: isAdmin || can_change_inquiry).
-  if (perms.isAdmin || perms.canChange) {
-    customerItems.push({
-      key: "edit",
-      label: "Edit Customer",
-      Icon: Pencil,
-      enabled: true,
-    });
+  /** A request action that is inert while an earlier request is pending. */
+  const request = (
+    key: ActionKey,
+    label: string,
+    Icon: typeof Eye,
+    state?: { status: string } | null,
+  ) =>
+    state?.status === "pending"
+      ? item(key, label, Icon, PENDING, false)
+      : item(key, label, Icon, retry(state?.status === "rejected"));
+
+  const lead = [item("details", "View Details", Eye)];
+  if (
+    !isDead &&
+    (perms.isAdmin || perms.can("inquiry", "change")) &&
+    status !== "sold" &&
+    (perms.isAdmin || status !== "booked")
+  ) {
+    lead.push(item("edit", "Edit Customer", Pencil));
+  }
+  if (isDead && (perms.isAdmin || perms.can("inquiry", "can_reopen_inquiry"))) {
+    lead.push(item("reopen", "Reopen Inquiry", LockOpen));
   }
 
-  const sections: ActionSection[] = [
-    {
-      title: "Customer",
-      items: customerItems,
-    },
-  ];
+  // Order and conditions match the row icons in web CRM/Inquiry.
+  const pipeline: ActionItem<ActionKey>[] = [];
+  const bookingId = customer.active_booking_detail?.id;
+  const isBooked = !!customer.is_booked;
 
-  if (!isClosed) {
-    if (isConverted) {
-      const pipeline: ActionItem[] = [];
+  if (!isDead) {
+    pipeline.push(item("review", "Write Review", MessageSquare));
 
-      if (!isBooked) {
-        if (bookingApproval === "pending") {
-          pipeline.push({
-            key: "book",
-            label: "Booking",
-            Icon: Calendar,
-            enabled: false,
-            info: "Pending approval",
-          });
-        } else {
-          pipeline.push({
-            key: "book",
-            label: "Perform Booking",
-            Icon: Calendar,
-            enabled: true,
-          });
+    if (!isBooked) {
+      if (bookingApproval === "pending") {
+        // Edit and withdraw live on the booking itself.
+        if (bookingId != null) {
+          pipeline.push(
+            item("viewBooking", "Booking Pending Approval", Calendar),
+          );
         }
-      }
-
-      if ((perms.isAdmin || perms.canView) && REVERTIBLE_STATUSES.has(status)) {
-        pipeline.push({
-          key: "revert",
-          label: "Revert Stage",
-          Icon: Undo2,
-          enabled: revertApproval !== "pending",
-          info: revertApproval === "pending" ? "Pending approval" : undefined,
-        });
-      }
-
-      if (
-        (perms.isAdmin || perms.canView) &&
-        dealAmount != null &&
-        totalPaid >= dealAmount
-      ) {
-        pipeline.push({
-          key: "closure",
-          label: "Request Closure",
-          Icon: Lock,
-          enabled: closureApproval !== "pending",
-          info: closureApproval === "pending" ? "Pending approval" : undefined,
-        });
-      }
-
-      if (perms.isAdmin && status !== "Sold") {
+      } else if (bookingApproval == null || bookingApproval === "rejected") {
         pipeline.push(
-          kindChangeApproval === "pending"
-            ? {
-                key: "cancelKind",
-                label: "Cancel Kind Change",
-                Icon: Shuffle,
-                enabled: true,
-                info: "Pending approval",
-              }
-            : {
-                key: "changeKind",
-                label: "Change Kind",
-                Icon: Shuffle,
-                enabled: true,
-              },
+          item(
+            "book",
+            "Perform Booking",
+            Calendar,
+            bookingApproval === "rejected"
+              ? `Rejected${customer.booking_rejection_reason ? `: ${customer.booking_rejection_reason}` : ""}`
+              : undefined,
+          ),
         );
       }
+    }
 
-      sections.push({ title: "Pipeline", items: pipeline });
-
-      // Payment details (web CRM/Inquiry/PaymentTabs) — only meaningful once
-      // the deal is booked.
-      if (isBooked) {
-        sections.push({
-          title: "Payments",
-          items: [
-            { key: "payment", label: "Payments", Icon: Wallet, enabled: true },
-            { key: "discount", label: "Discount", Icon: Tag, enabled: true },
-            {
-              key: "salesDocuments",
-              label: "Documents",
-              Icon: FolderOpen,
-              enabled: true,
-            },
-            {
-              key: "stockSales",
-              label: "Stock Sales",
-              Icon: Package,
-              enabled: true,
-            },
-          ],
-        });
-      }
-    } else {
-      const pipelineItems: ActionItem[] = [
-        {
-          key: "review",
-          label: "Write Review",
-          Icon: MessageSquare,
-          enabled: true,
-        },
-        {
-          key: "convert",
-          label: "Convert to Deal",
-          Icon: Repeat,
-          enabled: true,
-        },
-      ];
-      // Kind changes are admin-only (web gates on isAdmin).
-      if (perms.isAdmin) {
-        pipelineItems.push(
-          kindChangeApproval === "pending"
-            ? {
-                key: "cancelKind",
-                label: "Cancel Kind Change",
-                Icon: Shuffle,
-                enabled: true,
-                info: "Pending approval",
-              }
-            : {
-                key: "changeKind",
-                label: "Change Kind",
-                Icon: Shuffle,
-                enabled: true,
-              },
+    if (status === "sold" && canAct) {
+      const deal =
+        customer.deal_amount != null ? Number(customer.deal_amount) : null;
+      if (deal != null && Number(customer.total_payments_made ?? 0) >= deal) {
+        pipeline.push(
+          request("closure", "Request Closure", Lock, customer.pending_closure),
         );
       }
-      sections.push({
-        title: "Pipeline",
-        items: pipelineItems,
-      });
+    }
+
+    if (status === "open" && canAct) {
+      pipeline.push(
+        request(
+          "markLost",
+          "Mark as Lost",
+          ThumbsDown,
+          customer.pending_mark_lost,
+        ),
+        request(
+          "closeLead",
+          "Close Inquiry",
+          XCircle,
+          customer.pending_closure,
+        ),
+      );
+    }
+
+    if (status === "booked") {
+      if (bookingId != null) {
+        pipeline.push(item("viewBooking", "View Booking", CalendarCheck));
+      }
+      if (canAct) {
+        pipeline.push(
+          request(
+            "cancelBooking",
+            "Cancel Booking",
+            Ban,
+            customer.pending_booking_cancellation,
+          ),
+        );
+      }
+    }
+
+    if (status === "sold") {
+      if (customer.sales_id != null) {
+        pipeline.push(item("viewDelivery", "View Delivery", Truck));
+      }
+      if (canAct) {
+        pipeline.push(
+          request(
+            "cancelSale",
+            "Request Sale Cancellation",
+            Ban,
+            customer.pending_sale_cancellation,
+          ),
+        );
+      }
     }
   }
 
-  // Records (activity/notes/status/test-drive/quotation/documents) mirror the
-  // web detail tabs, which are only reachable once the inquiry is a deal.
-  if (isConverted) {
-    sections.push({ title: "Records", items: records });
+  // On the web the kind is changed from its column, on every tab but Sold.
+  if (status !== "sold" && canView) {
+    pipeline.push(
+      customer.pending_kind_change?.status === "pending"
+        ? item("cancelKind", "Cancel Kind Change", Shuffle, PENDING)
+        : item(
+            "changeKind",
+            "Change Kind",
+            Shuffle,
+            retry(customer.pending_kind_change?.status === "rejected"),
+          ),
+    );
   }
+
+  const sections: ActionSection[] = [{ title: "Customer", items: lead }];
+  if (pipeline.length) sections.push({ title: "Pipeline", items: pipeline });
+
+  // Record and payment entries follow the web's tab permissions.
+  const viewable = (entries: [string | null, ActionItem<ActionKey>][]) =>
+    entries
+      .filter(([model]) => !model || perms.can(model, "view"))
+      .map(([, entry]) => entry);
+
+  if (!isDead && isBooked) {
+    sections.push({
+      title: "Payments",
+      items: viewable([
+        ["paymentprocess", item("payment", "Payments", Wallet)],
+        ["discountrequest", item("discount", "Discount", Tag)],
+        [null, item("salesDocuments", "Documents", FolderOpen)],
+        ["sales", item("stockSales", "Stock Sales", Package)],
+      ]),
+    });
+  }
+
+  sections.push({
+    title: "Records",
+    items: viewable([
+      ["followup", item("activity", "Follow-ups", Calendar)],
+      ["inquirynote", item("notes", "Notes", StickyNote)],
+      ["dealstatus", item("status", "Deal Status", List)],
+      ["testdrives", item("testDrive", "Test Drive", Car)],
+      ["quotation", item("quotation", "Quotation", FileText)],
+      [null, item("documents", "Documents", Folder)],
+    ]),
+  });
 
   return sections;
 }
 
-interface ActionRowProps {
-  item: ActionItem;
-  onPress: (key: ActionKey) => void;
-}
-
-function ActionRow({ item, onPress }: ActionRowProps) {
-  const theme = useTheme();
-  const color = item.enabled ? theme.color?.val : theme.secondaryText?.val;
-  const Icon = item.Icon;
-
-  return (
-    <TouchableOpacity
-      activeOpacity={0.7}
-      disabled={!item.enabled}
-      onPress={() => onPress(item.key)}
-      style={item.enabled ? ROW_ENABLED_STYLE : ROW_DISABLED_STYLE}
-    >
-      <XStack alignItems="center" gap="$3" paddingVertical={14}>
-        <Icon size={20} color={color} />
-        <YStack flex={1}>
-          <Text fontSize="$4" color="$color" fontWeight="500">
-            {item.label}
-          </Text>
-          {item.info ? (
-            <Text fontSize="$2" color="$secondaryText">
-              {item.info}
-            </Text>
-          ) : null}
-        </YStack>
-        {item.enabled ? (
-          <ChevronRight size={20} color={theme.secondaryText?.val} />
-        ) : null}
-      </XStack>
-    </TouchableOpacity>
-  );
-}
-
-// The slide-over panel only supplies a header + a plain content slot, so each
-// body provides its own scrolling and keyboard handling (the old bottom drawer
-// did this for them).
-function PanelBody({ children }: { children: ReactNode }) {
-  return (
-    <KeyboardAvoidingView
-      style={PANEL_FLEX_STYLE}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        flex={1}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={PANEL_CONTENT_STYLE}
-      >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-          <YStack gap="$3">{children}</YStack>
-        </TouchableWithoutFeedback>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-}
+const CONFIRM: Record<
+  ConfirmKey,
+  { title: string; text: string; button: string }
+> = {
+  closure: {
+    title: "Request Inquiry Closure",
+    text: "Closure applies at once if you can approve closures, otherwise it waits for approval.",
+    button: "Request Close",
+  },
+  cancelKind: {
+    title: "Cancel Kind Change",
+    text: "This will discard the pending kind change request for this inquiry.",
+    button: "Cancel Request",
+  },
+};
 
 // The action menu and everything it opens live on the shared slide-over stack,
 // so each sub-view slides in on top and the header back-arrow returns to the
@@ -441,9 +341,7 @@ export function CustomerActionScreen({
 }) {
   const dispatch = useAppDispatch();
   const { open, close, pop } = useSlideOpen();
-  const [confirmAction, setConfirmAction] = useState<
-    "revert" | "closure" | "cancelKind" | null
-  >(null);
+  const [confirmAction, setConfirmAction] = useState<ConfirmKey | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
 
   // Fresh reads for each customer the menu is opened for.
@@ -451,33 +349,18 @@ export function CustomerActionScreen({
     dispatch(clearCustomerResources());
   }, [customer.id, dispatch]);
 
-  const profile = useAppSelector((state) => state.crmProfile.profile);
-  // No permission matrix in the profile (or an older payload) → fail open and
-  // let the server enforce, rather than hiding every gated action.
-  const perms = useMemo<InquiryPermissions>(() => {
-    const isAdmin = !!(
-      profile?.is_superuser || profile?.authorities?.includes("SUPERUSER")
-    );
-    const map = buildPermissionMap(profile?.permissions);
-    const can = (module: string, action: string) =>
-      !profile?.permissions
-        ? true
-        : canPerformAction(map, isAdmin, module, action);
-    return {
-      isAdmin,
-      canView: can("inquiry", "view"),
-      canChange: can("inquiry", "change"),
-    };
-  }, [profile]);
+  const perms = useCrmPermissions();
 
-  const sections = useMemo(
-    () => buildSections(customer, perms),
-    [customer, perms],
-  );
+  const sections = buildSections(customer, perms);
 
   const status = resolveStatus(customer);
 
   const id = String(customer.id);
+  // Stable across re-renders: the test-drive form reloads stock when it changes.
+  const dmsVehicleIds = useMemo(
+    () => (customer.vehicle_details ?? []).map((v) => v.id),
+    [customer.vehicle_details],
+  );
 
   // Push a scrolling sub-view on top of the menu.
   const push = (node: ReactNode, title: string) =>
@@ -489,6 +372,33 @@ export function CustomerActionScreen({
     onChanged?.();
     close();
   };
+
+  // Request actions that only need a reason. The server's message says whether
+  // it applied at once or now waits for approval.
+  const pushReason = (
+    title: string,
+    path: string,
+    {
+      body,
+      ...form
+    }: Omit<ComponentProps<typeof ReasonForm>, "onSubmit"> & {
+      body: (values: { reason: string; option: string }) => object;
+    },
+  ) =>
+    push(
+      <ReasonForm
+        {...form}
+        onSubmit={async (values) => {
+          const result = await crmApi.send(
+            `/crm/inquiry/${id}/${path}/`,
+            body(values),
+          );
+          toast.success(result.message ?? "Request submitted");
+          finish();
+        }}
+      />,
+      title,
+    );
 
   const handleAction = (key: ActionKey) => {
     switch (key) {
@@ -508,18 +418,7 @@ export function CustomerActionScreen({
         );
         return;
       case "activity":
-        push(
-          <ActivityView
-            inquiryId={id}
-            onAdd={() =>
-              push(
-                <AddActivityForm inquiryId={id} onDone={pop} />,
-                "Add Activity",
-              )
-            }
-          />,
-          "Activity",
-        );
+        push(<LeadFollowups customer={customer} />, "Follow-ups");
         return;
       case "notes":
         push(
@@ -555,6 +454,7 @@ export function CustomerActionScreen({
                 <AddTestDriveForm
                   inquiryId={id}
                   dealerId={customer.dealer}
+                  dmsVehicleIds={dmsVehicleIds}
                   onDone={pop}
                 />,
                 "Schedule Test Drive",
@@ -630,35 +530,91 @@ export function CustomerActionScreen({
         );
         return;
       case "stockSales":
-        push(<StockSalesView inquiryId={id} customer={customer} />, "Stock Sales");
+        push(
+          <StockSalesView inquiryId={id} customer={customer} />,
+          "Stock Sales",
+        );
         return;
       case "review":
         push(<ReviewForm inquiryId={id} customer={customer} />, "Write Review");
         return;
       case "changeKind":
         push(
-          <ChangeKindForm
-            inquiryId={id}
-            customer={customer}
-            onDone={finish}
-          />,
+          <ChangeKindForm inquiryId={id} customer={customer} onDone={finish} />,
           "Change Kind",
-        );
-        return;
-      case "convert":
-        push(
-          <ConvertToDealForm
-            inquiryId={id}
-            vehicleDetail={customer.vehicle_details?.[0]}
-            onDone={finish}
-          />,
-          "Convert to Deal",
         );
         return;
       case "book":
         push(<BookForm inquiryId={id} onDone={finish} />, "Perform Booking");
         return;
-      case "revert":
+      case "viewBooking":
+        open(
+          <PanelBody>
+            <BookingDetail
+              id={customer.active_booking_detail!.id}
+              onChanged={onChanged}
+            />
+          </PanelBody>,
+          "Booking Details",
+          { push: true },
+        );
+        return;
+      case "viewDelivery":
+        open(
+          <PanelBody>
+            <DeliveryDetail
+              id={customer.sales_id!}
+              inquiryStatus="sold"
+              onChanged={onChanged}
+            />
+          </PanelBody>,
+          "Delivery Details",
+          { push: true },
+        );
+        return;
+      case "reopen":
+        push(
+          <ReopenForm inquiryId={customer.id} onDone={finish} />,
+          "Reopen Inquiry",
+        );
+        return;
+      case "markLost":
+        pushReason("Mark as Lost", "request-mark-lost", {
+          submitLabel: "Mark as Lost",
+          optionsLabel: "Lost Reason",
+          options: LOST_REASONS,
+          label: "Remarks",
+          body: ({ option, reason }) => ({
+            lost_reason: option,
+            remarks: reason,
+          }),
+        });
+        return;
+      case "closeLead":
+        pushReason("Close Inquiry", "request-closure", {
+          submitLabel: "Close Inquiry",
+          optionsLabel: "Close Reason",
+          options: CLOSE_REASONS,
+          label: "Remarks",
+          required: false,
+          body: ({ option, reason }) => ({
+            close_reason: option,
+            ...(reason ? { remarks: reason } : {}),
+          }),
+        });
+        return;
+      case "cancelBooking":
+        pushReason("Cancel Booking", "request-booking-cancellation", {
+          submitLabel: "Request Cancellation",
+          body: ({ reason }) => ({ reason }),
+        });
+        return;
+      case "cancelSale":
+        pushReason("Cancel Sale", "request-sale-cancellation", {
+          submitLabel: "Request Cancellation",
+          body: ({ reason }) => ({ reason }),
+        });
+        return;
       case "closure":
       case "cancelKind":
         setConfirmAction(key);
@@ -678,30 +634,15 @@ export function CustomerActionScreen({
         finish();
         return;
       }
-      if (confirmAction === "revert") {
-        const result = await dispatch(
-          revertInquiryStage({ inquiryId: String(customer.id) }),
-        ).unwrap();
-        toast.success(
-          result?.data?.revert_stage_approval_status === "pending"
-            ? "Stage revert submitted, pending approval."
-            : "Inquiry stage reverted",
-        );
-      } else {
-        const result = await dispatch(
-          requestInquiryClosure({ inquiryId: String(customer.id) }),
-        ).unwrap();
-        toast.success(
-          result?.data?.closure_approval_status === "pending"
-            ? "Closure request submitted, pending approval."
-            : "Inquiry closed",
-        );
-      }
+      const result = await crmApi.send(`/crm/inquiry/${id}/request-closure/`, {
+        close_reason: "completed",
+      });
+      toast.success(result.message ?? "Done");
       setConfirmAction(null);
       finish();
     } catch (error) {
       toast.error(
-        typeof error === "string" && error ? error : "Action failed",
+        typeof error === "string" && error ? error : errorText(error),
       );
     } finally {
       setConfirmLoading(false);
@@ -723,52 +664,34 @@ export function CustomerActionScreen({
           </Text>
           <XStack gap="$2" alignItems="center" flexWrap="wrap">
             {customer.kind_name ? (
-              <Badge label={customer.kind_name} size="sm" variant="info" />
+              <Badge
+                label={customer.kind_name}
+                variant={getBadgeVariant(customer.kind_name)}
+              />
             ) : null}
             <Badge
-              label={status}
+              label={titleCase(status)}
               size="sm"
-              variant={statusBadgeVariant(status)}
+              variant={getBadgeVariant(status)}
             />
           </XStack>
         </YStack>
 
-        {sections.map((section) => (
-          <YStack key={section.title} marginBottom="$2">
-            <Text
-              fontSize="$2"
-              fontWeight="700"
-              color="$secondaryText"
-              textTransform="uppercase"
-              marginBottom="$1"
-            >
-              {section.title}
-            </Text>
-            {section.items.map((item) => (
-              <ActionRow key={item.key} item={item} onPress={handleAction} />
-            ))}
-          </YStack>
-        ))}
+        <ActionSections sections={sections} onPress={handleAction} />
       </PanelBody>
 
       <GenericModal
         isOpen={confirmAction !== null}
         variant="confirmCancel"
-        title={
-          confirmAction === "revert"
-            ? `Revert to ${previousStageName(status)}`
-            : confirmAction === "cancelKind"
-              ? "Cancel Kind Change"
-              : "Request Inquiry Closure"
+        title={confirmAction ? CONFIRM[confirmAction].title : ""}
+        description={
+          confirmAction === "closure"
+            ? `Deal Amount: ${formatNpr(customer.deal_amount)}\nTotal Paid: ${formatNpr(customer.total_payments_made ?? 0)}\n\n${CONFIRM.closure.text}`
+            : confirmAction
+              ? CONFIRM[confirmAction].text
+              : ""
         }
-        description={confirmDescription(customer, confirmAction, status)}
-        confirmText={
-          confirmAction === "revert"
-            ? "Revert"
-            : confirmAction === "cancelKind"
-              ? "Cancel Request"
-              : "Request Close"
-        }
+        confirmText={confirmAction ? CONFIRM[confirmAction].button : "Confirm"}
         loading={confirmLoading}
         onCancel={() => setConfirmAction(null)}
         onConfirm={runConfirmAction}
