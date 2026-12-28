@@ -19,7 +19,11 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.oja.expo.dev.dms",
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "output": "static",
@@ -63,7 +67,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "591aa20f-7c6b-47b2-85ee-52c1aa1fda3d"
+        "projectId": "a6185578-796b-44bb-a26c-2b489a3b9f5a"
       }
     }
   }
