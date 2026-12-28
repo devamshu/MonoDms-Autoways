@@ -71,7 +71,7 @@ export function TimePicker({
       <View
         style={{
           flex: 1,
-          backgroundColor: "rgba(0,0,0,0.4)",
+          backgroundColor: "rgba(0,0,0,0.25)",
           justifyContent: "flex-end",
         }}
       >

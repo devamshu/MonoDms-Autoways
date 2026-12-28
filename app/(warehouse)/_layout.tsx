@@ -1,3 +1,4 @@
+import { APP_SWITCHING_ENABLED } from "@/app/utils/app-selection";
 import { persistor, store } from "@/host/dms-warehouse/app/features/store";
 import { getPartsFilterConfig } from "@/host/dms-warehouse/components/custom/filter/config/parts.config";
 import { getDealerVehicleFilterConfig } from "@/host/dms-warehouse/components/custom/filter/config/dealer-vehicle.config";
@@ -9,7 +10,7 @@ import {
 import { GenericFilterModal } from "@/host/dms-warehouse/components/custom/filter/GenericFilterModal";
 import { Navbar } from "@/host/dms-warehouse/components/custom/navbar";
 import { ToastProvider } from "@/host/dms-warehouse/components/custom/toast";
-import { usePathname } from "expo-router";
+import { Redirect, usePathname } from "expo-router";
 import {
   Box,
   CarFront,
@@ -127,6 +128,8 @@ function AppContent() {
 }
 
 export default function WarehouseLayout() {
+  if (!APP_SWITCHING_ENABLED) return <Redirect href="/(crm)" />;
+
   return (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>

@@ -1,3 +1,5 @@
+import { HeroCard } from "../../../components/custom/crm/detail";
+import { Car, Phone, User } from "lucide-react-native";
 import {
   useAppDispatch,
   useAppSelector,
@@ -77,8 +79,17 @@ export function CustomerDetailContent({ id }: CustomerDetailScreenProps) {
   ];
 
   return (
-    <YStack gap="$4">
+    <YStack gap="$3">
+      <HeroCard
+        overline={customer.inq_no ? `Inquiry ${customer.inq_no}` : "Inquiry"}
+        title={formatValue(customer.name)}
+        caption={[customer.kind_name, customer.inquiry_source_name]
+          .filter(Boolean)
+          .join(" · ")}
+      />
+
       <UserDetailCard
+        icon={User}
         title="Customer Information"
         rows={[
           { label: "Inquiry No.", value: formatValue(customer.inq_no) },
@@ -97,9 +108,17 @@ export function CustomerDetailContent({ id }: CustomerDetailScreenProps) {
         ]}
       />
 
-      <UserDetailCard title="Vehicle Information" rows={vehicleRows} />
+      <UserDetailCard
+        icon={Car}
+        title="Vehicle Information"
+        rows={vehicleRows}
+      />
 
-      <UserDetailCard title="Contact Information" rows={contactRows} />
+      <UserDetailCard
+        icon={Phone}
+        title="Contact Information"
+        rows={contactRows}
+      />
     </YStack>
   );
 }

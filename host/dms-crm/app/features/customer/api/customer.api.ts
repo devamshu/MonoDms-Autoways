@@ -3,14 +3,12 @@ import {
     ActivityItem,
     AddCustomerPayload,
     BookInquiryPayload,
-    ConvertToDealPayload,
     CreateDealStatusPayload,
     CreateDiscountPayload,
     CreateNotePayload,
     CreatePaymentPayload,
     CreateQuotationPayload,
     CreateSalesAccessoryPayload,
-    CreateSalesAssignmentRequestPayload,
     CreateTestDrivePayload,
     Customer,
     CustomerListParams,
@@ -247,7 +245,7 @@ export const customerApi = {
         const response = await apiClient.get<{
           results: unknown[];
         }>("/crm/sales-accessory/", {
-          params: { inquiry: id, page_size: 1000 },
+          params: { inquiry__id: id, page_size: 1000 },
         });
         if (!response.success || !response.data) {
           return {
@@ -420,20 +418,6 @@ export const customerApi = {
     };
   },
 
-  async revertInquiryStage(
-    id: string | number,
-  ): Promise<{ success: boolean; data?: ActionEnvelope; message?: string }> {
-    const response = await apiClient.post<ActionEnvelope>(
-      `/crm/inquiry/${id}/revert-stage/`,
-      null,
-    );
-    if (response.success) return { success: true, data: response.data };
-    return {
-      success: false,
-      message: getApiErrorMessage(response, "Failed to revert stage"),
-    };
-  },
-
   async requestInquiryClosure(
     id: string | number,
   ): Promise<{ success: boolean; data?: ActionEnvelope; message?: string }> {
@@ -474,21 +458,6 @@ export const customerApi = {
     return {
       success: false,
       message: getApiErrorMessage(response, "Failed to cancel kind change"),
-    };
-  },
-
-  async convertInquiry(
-    id: string | number,
-    payload: ConvertToDealPayload,
-  ): Promise<{ success: boolean; data?: ActionEnvelope; message?: string }> {
-    const response = await apiClient.post<ActionEnvelope>(
-      `/crm/inquiry/${id}/convert_to_deal/`,
-      payload,
-    );
-    if (response.success) return { success: true, data: response.data };
-    return {
-      success: false,
-      message: getApiErrorMessage(response, "Failed to convert to deal"),
     };
   },
 
@@ -623,25 +592,6 @@ export const customerApi = {
     return {
       success: false,
       message: getApiErrorMessage(response, "Failed to save accessory"),
-    };
-  },
-
-  // POST /crm/sales-assignment-request/ — creates a *request* (no Sale yet);
-  // approval turns it into the Sale.
-  async createSalesAssignmentRequest(
-    payload: CreateSalesAssignmentRequestPayload,
-  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
-    const response = await apiClient.post(
-      "/crm/sales-assignment-request/",
-      payload,
-    );
-    if (response.success) return { success: true, data: response.data };
-    return {
-      success: false,
-      message: getApiErrorMessage(
-        response,
-        "Failed to submit stock assignment",
-      ),
     };
   },
 

@@ -17,7 +17,10 @@ import { ProfileButton } from "@/host/dms-crm/components/custom/buttons/profileB
 
 import { LEGAL_LINKS } from "@/constants/legal";
 import { openLegalLink } from "@/app/utils/legal";
-import { clearSelectedApp } from "@/app/utils/app-selection";
+import {
+  APP_SWITCHING_ENABLED,
+  clearSelectedApp,
+} from "@/app/utils/app-selection";
 import { AppRoutes as RootAppRoutes } from "@/app/utils/navigation";
 import { GenericModal } from "@/host/dms-crm/components/custom/model/genericModal";
 import { ProfileHeader } from "@/host/dms-crm/components/custom/profile/profileHeader";
@@ -130,11 +133,13 @@ export default function SettingsScreen() {
           onPress={handleNotifications}
         />
 
-        <ProfileButton
-          icon={<Grid2x2 size={22} color={theme?.secondaryText?.val} />}
-          text="Switch App"
-          onPress={handleSwitchApp}
-        />
+        {APP_SWITCHING_ENABLED && (
+          <ProfileButton
+            icon={<Grid2x2 size={22} color={theme?.secondaryText?.val} />}
+            text="Switch App"
+            onPress={handleSwitchApp}
+          />
+        )}
 
         <YStack paddingHorizontal="$5" paddingTop="$4" paddingBottom="$3">
           <Text fontSize={17} fontWeight="700" color="$descriptionText">

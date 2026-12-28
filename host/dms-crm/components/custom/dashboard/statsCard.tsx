@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp } from "lucide-react-native";
 import { Card, Text, useTheme, XStack } from "tamagui";
+import { softShadow } from "../shadow";
 
 export type TrendType = "increase" | "decrease";
 
@@ -33,7 +34,6 @@ export const StatsCard = ({
     : typeof value === "number"
       ? `${prefix}${value.toLocaleString()}${suffix}`
       : value;
-  const theme = useTheme();
 
   return (
     <Card
@@ -45,11 +45,7 @@ export const StatsCard = ({
       paddingVertical="$5"
       marginBottom="$4"
       gap="$3"
-      shadowColor="$inputBorderColor"
-      shadowOffset={{ width: 0, height: 12 }}
-      shadowOpacity={0.14}
-      shadowRadius={18}
-      elevation={8}
+      {...softShadow}
     >
       <XStack alignItems="center" gap="$4">
         {icon && (

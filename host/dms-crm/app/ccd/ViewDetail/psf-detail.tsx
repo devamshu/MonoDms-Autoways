@@ -1,11 +1,14 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Card, ScrollView, Spinner, Text, XStack, YStack } from "tamagui";
-import { useAppDispatch, useAppSelector } from "../../../../../app/features/hooks";
+import {
+  useAppDispatch,
+  useAppSelector,
+} from "../../../../../app/features/hooks";
 import { fetchPsfDetail } from "../../../app/features/ccd/store/ccd.thunks";
 import { CCDResponse } from "../../../app/features/ccd/types";
 import { formatDate } from "../../../app/utils/format/date";
 import { formatValue } from "../../../app/utils/validator/emptyFieldValidator";
-import { Badge } from "../../../components/custom/badge";
+import { Badge, StatusBadge } from "../../../components/custom/badge";
 import { UserDetailCard } from "../../../components/custom/users/userDetailCard";
 
 interface CCDPsfDetailScreenProps {
@@ -42,7 +45,7 @@ function isConnected(res: CCDResponse): boolean {
 
 const CALL_STATUS_VARIANTS: Record<
   string,
-  "success" | "error" | "warning" | "info" | "default"
+  "success" | "error" | "warning" | "info" | "neutral"
 > = {
   connected: "success",
   "not connected": "error",
@@ -53,13 +56,13 @@ const CALL_STATUS_VARIANTS: Record<
 
 function getCallStatusVariant(
   status: string,
-): "success" | "error" | "warning" | "info" | "default" {
-  return CALL_STATUS_VARIANTS[status?.toLowerCase()] ?? "default";
+): "success" | "error" | "warning" | "info" | "neutral" {
+  return CALL_STATUS_VARIANTS[status?.toLowerCase()] ?? "info";
 }
 
 function getInquiryTypeVariant(
   inquiryType?: string,
-): "success" | "error" | "warning" | "info" | "default" | null {
+): "success" | "error" | "warning" | "info" | "neutral" | null {
   if (!inquiryType) return null;
   const type = inquiryType.toLowerCase();
   if (type.includes("false")) return "warning";
@@ -316,7 +319,7 @@ export function CCDPsfDetailScreen({ id }: CCDPsfDetailScreenProps) {
         title="Job Card Information"
         rows={[
           { label: "Card No", value: formatValue(psfData.card_no) },
-          { label: "Status", value: formatValue(psfData.status || "—") },
+          { label: "Status", value: <StatusBadge status={psfData.status} /> },
           { label: "Priority", value: formatValue(psfData.priority) },
           {
             label: "Service Type",

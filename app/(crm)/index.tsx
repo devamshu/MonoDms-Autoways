@@ -1,381 +1,219 @@
-import { useAppDispatch, useAppSelector } from "@/app/features/hooks";
+import { useAppSelector } from "@/app/features/hooks";
 import { useSlideOpen } from "@/components/auth/slideOpen";
 import { useScreenRefresh } from "@/components/workspace/useScreenRefresh";
-import { CCDInquiryDetailScreen } from "@/host/dms-crm/app/ccd/ViewDetail/inquiry-detail";
-import { CCDPsfDetailScreen } from "@/host/dms-crm/app/ccd/ViewDetail/psf-detail";
-import { CCDRetailDetailScreen } from "@/host/dms-crm/app/ccd/ViewDetail/retail-detail";
 import { CustomerDetailScreen } from "@/host/dms-crm/app/customer/viewDetail/CustomerDetailScreen";
-import { ccdApi } from "@/host/dms-crm/app/features/ccd/api/ccd.api";
-import { fetchModules } from "@/host/dms-crm/app/features/ccd/store/ccd.thunks";
+import { useCrmPermissions } from "@/host/dms-crm/app/features/crm/permissions";
 import { customerApi } from "@/host/dms-crm/app/features/customer/api/customer.api";
-import { fetchCrmSummary } from "@/host/dms-crm/app/features/dashboard/store/dashboard.thunk";
-import {
-  getCcdInquiryColumns,
-  getCcdPsfColumns,
-  getCcdRetailColumns,
-  transformInquiryRows,
-  transformPsfRows,
-  transformRetailRows,
-} from "@/host/dms-crm/components/custom/columns/ccd.columns";
+import { dashboardParams } from "@/host/dms-crm/app/features/dashboard/crmDashboard";
 import { getCustomerColumns } from "@/host/dms-crm/components/custom/columns/customer.columns";
-import { SectionHeader } from "@/host/dms-crm/components/custom/dashboard/sectionHeader";
-import { StatsCard } from "@/host/dms-crm/components/custom/dashboard/statsCard";
+import { NoAccess } from "@/host/dms-crm/components/custom/crm/noAccess";
 import {
-  TableMain,
-  TableMainHandle,
-} from "@/host/dms-crm/components/custom/table/main";
-import { router } from "expo-router";
-import { Users } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, useTheme, YStack } from "tamagui";
+  AnalyticsTab,
+  SALES_PERIODS,
+} from "@/host/dms-crm/components/custom/dashboard/crm/analyticsTab";
+import { ChartsTab } from "@/host/dms-crm/components/custom/dashboard/crm/chartsTab";
+import { OverviewTab } from "@/host/dms-crm/components/custom/dashboard/crm/overviewTab";
+import { ReloadContext } from "@/host/dms-crm/components/custom/dashboard/crm/parts";
+import { PerformanceTab } from "@/host/dms-crm/components/custom/dashboard/crm/performanceTab";
+import {
+  ReportsTab,
+  STOCK_PERIODS,
+} from "@/host/dms-crm/components/custom/dashboard/crm/reportsTab";
+import { SectionHeader } from "@/host/dms-crm/components/custom/dashboard/sectionHeader";
+import {
+  analyticsFilterConfig,
+  crmDashboardFilterConfig,
+  performanceFilterConfig,
+} from "@/host/dms-crm/components/custom/filter/filter.config";
+import { useFilters } from "@/host/dms-crm/components/custom/filter/filterContext";
+import { ViewFilter } from "@/host/dms-crm/components/custom/filter/viewFilter";
+import { TableMain } from "@/host/dms-crm/components/custom/table/main";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { ActivityIndicator } from "react-native";
+import { ScrollView, YStack } from "tamagui";
 
-export default function HomeScreen() {
-  const theme = useTheme();
-  const dispatch = useAppDispatch();
+const VIEWS = [
+  { key: "overview", label: "Overview" },
+  { key: "performance", label: "Performance" },
+  { key: "reports", label: "Reports" },
+  { key: "charts", label: "Charts" },
+  { key: "analytics", label: "Analytics" },
+];
+
+const viewFilters = (view: string) => {
+  if (view === "performance") return performanceFilterConfig;
+  if (view === "analytics") return analyticsFilterConfig;
+  return crmDashboardFilterConfig;
+};
+
+function RecentCustomers({
+  reloaders,
+}: {
+  reloaders: Set<() => Promise<void>>;
+}) {
   const { open } = useSlideOpen();
-
-  const { crmSummary } = useAppSelector((state) => state.crmDashboard);
-  const { modules } = useAppSelector((state) => state.crmCcd);
-
   const [customers, setCustomers] = useState<any[]>([]);
-  const [customerLoading, setCustomerLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const search = useRef<string | undefined>(undefined);
 
-  const customerSearchRef = useRef<string | undefined>(undefined);
-  const ccdSearchRef = useRef<{
-    inquiry?: string;
-    retail?: string;
-    psf?: string;
-  }>({});
-
-  const inquiryTableRef = useRef<TableMainHandle>(null);
-  const retailTableRef = useRef<TableMainHandle>(null);
-  const psfTableRef = useRef<TableMainHandle>(null);
-
-  const [inquiryRows, setInquiryRows] = useState<any[]>([]);
-  const [retailRows, setRetailRows] = useState<any[]>([]);
-  const [psfRows, setPsfRows] = useState<any[]>([]);
-  const [ccdLoading, setCcdLoading] = useState({
-    inquiry: true,
-    retail: true,
-    psf: true,
-  });
-
-  const loadCustomers = useCallback(async (search?: string) => {
-    setCustomerLoading(true);
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await customerApi.fetchCustomers({
         page: 1,
         page_size: 5,
-        search,
+        search: search.current,
       });
       setCustomers(res.success && res.data ? res.data.results : []);
-    } catch (e) {
-      console.error("Failed to load customer preview", e);
-      setCustomers([]);
     } finally {
-      setCustomerLoading(false);
+      setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    dispatch(fetchCrmSummary());
-    dispatch(fetchModules());
-  }, [dispatch]);
+  useFocusEffect(
+    useCallback(() => {
+      reloaders.add(load);
+      return () => {
+        reloaders.delete(load);
+      };
+    }, [reloaders, load]),
+  );
 
-  const modulesLoaded = modules.length > 0;
+  const columns = getCustomerColumns((id) =>
+    open(<CustomerDetailScreen id={id} />, "Customer Details"),
+  );
+  const shown = customers.slice(0, 5);
 
-  const moduleIds = useMemo(() => {
-    const idOf = (type: string) =>
-      modules.find((m) => m.module_type === type)?.id;
-    return {
-      inquiry: idOf("inquiry"),
-      retail: idOf("retail"),
-      psf: idOf("psf"),
-    };
-  }, [modules]);
+  return (
+    <>
+      <SectionHeader
+        title="Recent Customer"
+        onViewAll={() => router.push("/customer" as any)}
+      />
+      <TableMain
+        columns={columns}
+        data={shown}
+        totalItems={shown.length}
+        onFetchData={async (params: any) => {
+          search.current = params.search;
+          await load();
+        }}
+        enableSearch
+        enablePagination={false}
+        enableColumnManagement
+        enableSorting
+        keyExtractor={(item) => item.id.toString()}
+        emptyMessage="No customers found"
+        isLoading={loading}
+        showCard
+      />
+    </>
+  );
+}
 
-  useEffect(() => {
-    if (moduleIds.inquiry) inquiryTableRef.current?.refresh();
-  }, [moduleIds.inquiry]);
+export default function HomeScreen() {
+  const { canViewDashboard, can } = useCrmPermissions();
+  const profile = useAppSelector((state) => state.crmProfile.profile);
+  const profileLoaded = useAppSelector((state) => state.crmProfile.hasLoaded);
+  const { activeFilters, setScreenFilterConfig, clearAllFilters } =
+    useFilters();
+  const [view, setView] = useState("overview");
+  const [stockPeriod, setStockPeriod] = useState("current_month");
+  const [salesPeriod, setSalesPeriod] = useState("monthly");
+  const [reloaders] = useState(() => new Set<() => Promise<void>>());
 
-  useEffect(() => {
-    if (moduleIds.retail) retailTableRef.current?.refresh();
-  }, [moduleIds.retail]);
+  const filterConfig = canViewDashboard ? viewFilters(view) : null;
+  useFocusEffect(
+    useCallback(() => {
+      setScreenFilterConfig(filterConfig);
+      return () => setScreenFilterConfig(null);
+    }, [filterConfig, setScreenFilterConfig]),
+  );
 
-  useEffect(() => {
-    if (moduleIds.psf) psfTableRef.current?.refresh();
-  }, [moduleIds.psf]);
+  const { refreshControl } = useScreenRefresh(() =>
+    Promise.all([...reloaders].map((reload) => reload())),
+  );
 
-  const loadCcdPreview = useCallback(
-    async (
-      type: "inquiry" | "retail" | "psf",
-      moduleId: number | undefined,
-      search: string | undefined,
-      setRows: (rows: any[]) => void,
-    ) => {
-      if (!moduleId) {
-        if (modulesLoaded) {
-          setRows([]);
-          setCcdLoading((prev) => ({ ...prev, [type]: false }));
-        }
-        return;
-      }
+  // Wait for the permissions so no dashboard read is made without them.
+  if (!profile && !profileLoaded) {
+    return (
+      <YStack flex={1} justifyContent="center" backgroundColor="$background">
+        <ActivityIndicator size="large" color="#888" />
+      </YStack>
+    );
+  }
 
-      setCcdLoading((prev) => ({ ...prev, [type]: true }));
-      try {
-        const res = await ccdApi.fetchModuleCustomers(moduleId, {
-          page: 1,
-          page_size: 5,
-          search,
-        });
-        setRows(res.success && res.data ? res.data.customers : []);
-      } catch (e) {
-        console.error(`Failed to load ${type} preview`, e);
-        setRows([]);
-      } finally {
-        setCcdLoading((prev) => ({ ...prev, [type]: false }));
-      }
+  const showCustomers = can("inquiry", "view");
+  if (!canViewDashboard && !showCustomers) return <NoAccess />;
+
+  const params = dashboardParams(activeFilters);
+  const groups = [
+    {
+      id: "view",
+      label: "Show",
+      options: VIEWS,
+      value: view,
+      defaultValue: "overview",
+      resetsFilters: true,
+      onChange: (key: string) => {
+        clearAllFilters();
+        setView(key);
+      },
     },
-    [modulesLoaded],
-  );
-
-  const fetchInquiryPreview = useCallback(
-    async (params: any) => {
-      ccdSearchRef.current.inquiry = params.search;
-      return loadCcdPreview(
-        "inquiry",
-        moduleIds.inquiry,
-        params.search,
-        setInquiryRows,
-      );
-    },
-    [loadCcdPreview, moduleIds.inquiry],
-  );
-
-  const fetchRetailPreview = useCallback(
-    async (params: any) => {
-      ccdSearchRef.current.retail = params.search;
-      return loadCcdPreview(
-        "retail",
-        moduleIds.retail,
-        params.search,
-        setRetailRows,
-      );
-    },
-    [loadCcdPreview, moduleIds.retail],
-  );
-
-  const fetchPsfPreview = useCallback(
-    async (params: any) => {
-      ccdSearchRef.current.psf = params.search;
-      return loadCcdPreview("psf", moduleIds.psf, params.search, setPsfRows);
-    },
-    [loadCcdPreview, moduleIds.psf],
-  );
-
-  const handleCustomerPress = useCallback(
-    (id: string) => open(<CustomerDetailScreen id={id} />, "Customer Details"),
-    [open],
-  );
-  const customerColumns = getCustomerColumns(handleCustomerPress);
-
-  const fetchCustomerData = useCallback(
-    async (params: any) => {
-      customerSearchRef.current = params.search;
-      await loadCustomers(params.search);
-    },
-    [loadCustomers],
-  );
-
-  const handleInquiryPress = useCallback(
-    (id: string) => open(<CCDInquiryDetailScreen id={id} />, "Inquiry Details"),
-    [open],
-  );
-
-  const handleRetailPress = useCallback(
-    (id: string) => open(<CCDRetailDetailScreen id={id} />, "Sales Details"),
-    [open],
-  );
-
-  const handlePsfPress = useCallback(
-    (id: string) => open(<CCDPsfDetailScreen id={id} />, "Job Card Details"),
-    [open],
-  );
-
-  const inquiryColumns = useMemo(
-    () => getCcdInquiryColumns(handleInquiryPress),
-    [handleInquiryPress],
-  );
-
-  const retailColumns = useMemo(
-    () => getCcdRetailColumns(handleRetailPress),
-    [handleRetailPress],
-  );
-
-  const psfColumns = useMemo(
-    () => getCcdPsfColumns(handlePsfPress),
-    [handlePsfPress],
-  );
-
-  const inquiryData = useMemo(
-    () => transformInquiryRows(inquiryRows.slice(0, 5)),
-    [inquiryRows],
-  );
-
-  const retailData = useMemo(
-    () => transformRetailRows(retailRows.slice(0, 5)),
-    [retailRows],
-  );
-
-  const psfData = useMemo(
-    () => transformPsfRows(psfRows.slice(0, 5)),
-    [psfRows],
-  );
-
-  const getTrend = (pctChange: number | null) => ({
-    type:
-      pctChange !== null && pctChange >= 0
-        ? ("increase" as const)
-        : ("decrease" as const),
-    percentage: pctChange !== null ? Math.abs(pctChange) : 0,
-    comparisonText: "vs last month",
-  });
-
-  const handleRefresh = useCallback(async () => {
-    await Promise.all([
-      dispatch(fetchCrmSummary()),
-      dispatch(fetchModules()),
-      loadCustomers(customerSearchRef.current),
-      loadCcdPreview(
-        "inquiry",
-        moduleIds.inquiry,
-        ccdSearchRef.current.inquiry,
-        setInquiryRows,
-      ),
-      loadCcdPreview(
-        "retail",
-        moduleIds.retail,
-        ccdSearchRef.current.retail,
-        setRetailRows,
-      ),
-      loadCcdPreview(
-        "psf",
-        moduleIds.psf,
-        ccdSearchRef.current.psf,
-        setPsfRows,
-      ),
-    ]);
-  }, [dispatch, loadCustomers, loadCcdPreview, moduleIds]);
-
-  const { refreshControl } = useScreenRefresh(handleRefresh);
+    ...(view === "reports"
+      ? [
+          {
+            id: "stock",
+            label: "Stock / Delivery period",
+            options: STOCK_PERIODS,
+            value: stockPeriod,
+            defaultValue: "current_month",
+            onChange: setStockPeriod,
+          },
+        ]
+      : []),
+    ...(view === "analytics"
+      ? [
+          {
+            id: "sales",
+            label: "Sales overview by",
+            options: SALES_PERIODS,
+            value: salesPeriod,
+            defaultValue: "monthly",
+            onChange: setSalesPeriod,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <YStack
-        flex={1}
-        backgroundColor="$background"
-        borderTopLeftRadius={24}
-        borderTopRightRadius={24}
-        overflow="hidden"
-      >
+      {canViewDashboard ? <ViewFilter groups={groups} /> : null}
+      <ReloadContext.Provider value={reloaders}>
         <ScrollView
+          key={view}
           flex={1}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={refreshControl}
-          contentContainerStyle={{
-            padding: 16,
-            paddingBottom: 90,
-            gap: 16,
-          }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 90, gap: 20 }}
         >
-          <StatsCard
-            title="Total Leads"
-            value={crmSummary?.total_leads ?? 0}
-            icon={<Users size={24} color={theme?.statIconIndigo?.val} />}
-            iconBg={theme?.statIconBackgroundIndigo?.val}
-            trend={getTrend(crmSummary?.total_leads_pct_change ?? null)}
-          />
-
-          <SectionHeader
-            title="Recent Customer"
-            onViewAll={() => router.push("/customer" as any)}
-          />
-          <TableMain
-            columns={customerColumns}
-            data={customers.slice(0, 5)}
-            totalItems={customers.slice(0, 5).length}
-            onFetchData={fetchCustomerData}
-            enableSearch
-            enablePagination={false}
-            enableColumnManagement
-            enableSorting
-            keyExtractor={(item) => item.id.toString()}
-            emptyMessage="No customers found"
-            isLoading={customerLoading}
-            showCard
-          />
-
-          <SectionHeader
-            title="Recent CCD Inquiry"
-            onViewAll={() => router.push("/ccd-inquiry" as any)}
-          />
-          <TableMain
-            ref={inquiryTableRef}
-            columns={inquiryColumns}
-            data={inquiryData}
-            totalItems={inquiryData.length}
-            onFetchData={fetchInquiryPreview}
-            enableSearch
-            enablePagination={false}
-            enableColumnManagement
-            enableSorting
-            keyExtractor={(item) => item.id.toString()}
-            emptyMessage="No inquiries found"
-            isLoading={ccdLoading.inquiry}
-            showCard
-          />
-
-          <SectionHeader
-            title="Recent CCD Retail"
-            onViewAll={() => router.push("/ccd-retail" as any)}
-          />
-          <TableMain
-            ref={retailTableRef}
-            columns={retailColumns}
-            data={retailData}
-            totalItems={retailData.length}
-            onFetchData={fetchRetailPreview}
-            enableSearch
-            enablePagination={false}
-            enableColumnManagement
-            enableSorting
-            keyExtractor={(item) => (item.sales_id ?? item.id).toString()}
-            emptyMessage="No retail data found"
-            isLoading={ccdLoading.retail}
-            showCard
-          />
-
-          <SectionHeader
-            title="Recent CCD PSF"
-            onViewAll={() => router.push("/ccd-psf" as any)}
-          />
-          <TableMain
-            ref={psfTableRef}
-            columns={psfColumns}
-            data={psfData}
-            totalItems={psfData.length}
-            onFetchData={fetchPsfPreview}
-            enableSearch
-            enablePagination={false}
-            enableColumnManagement
-            enableSorting
-            keyExtractor={(item) => (item.jobcard_id ?? item.id).toString()}
-            emptyMessage="No PSF data found"
-            isLoading={ccdLoading.psf}
-            showCard
-          />
+          {!canViewDashboard ? (
+            <RecentCustomers reloaders={reloaders} />
+          ) : view === "overview" ? (
+            <OverviewTab params={params} />
+          ) : view === "performance" ? (
+            <PerformanceTab filters={activeFilters} />
+          ) : view === "reports" ? (
+            <ReportsTab params={params} period={stockPeriod} />
+          ) : view === "charts" ? (
+            <ChartsTab params={params} />
+          ) : (
+            <AnalyticsTab filters={activeFilters} period={salesPeriod} />
+          )}
         </ScrollView>
-      </YStack>
+      </ReloadContext.Provider>
     </YStack>
   );
 }

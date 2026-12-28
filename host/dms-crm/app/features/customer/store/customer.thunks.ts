@@ -6,11 +6,9 @@ import {
   AddCustomerPayload,
   AddCustomerPhonePayload,
   BookInquiryPayload,
-  ConvertToDealPayload,
   CreateDealStatusPayload,
   CreatePaymentPayload,
   CreateQuotationPayload,
-  CreateSalesAssignmentRequestPayload,
   CreateTestDrivePayload,
   Customer,
   CustomerFormData,
@@ -34,7 +32,8 @@ export const fetchCustomers = createAsyncThunk<
   { rejectValue: string }
 >("customer/fetchCustomers", async (params, { rejectWithValue }) => {
   try {
-    const response = await customerApi.fetchCustomers(params);
+    const { append, ...query } = params ?? {};
+    const response = await customerApi.fetchCustomers(query);
     if (response.success && response.data) return response.data;
     return rejectWithValue(response.message || "Failed to fetch customers");
   } catch (error) {
@@ -117,148 +116,142 @@ export const createInquiryFollowup = createAsyncThunk<
   { inquiryId: string | number },
   { inquiryId: string | number; payload: FollowupPayload },
   { rejectValue: string }
->("customer/createInquiryFollowup", async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
-  try {
-    const response = await customerApi.createInquiryFollowup(payload);
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "activities" }));
-      return { inquiryId };
+>(
+  "customer/createInquiryFollowup",
+  async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await customerApi.createInquiryFollowup(payload);
+      if (response.success) {
+        dispatch(fetchInquiryResource({ inquiryId, key: "activities" }));
+        return { inquiryId };
+      }
+      return rejectWithValue(response.message || "Failed to create activity");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to create activity");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 export const createInquiryDealStatus = createAsyncThunk<
   { inquiryId: string | number },
   { inquiryId: string | number; payload: CreateDealStatusPayload },
   { rejectValue: string }
->("customer/createInquiryDealStatus", async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
-  try {
-    const response = await customerApi.createInquiryDealStatus(payload);
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "statuses" }));
-      return { inquiryId };
+>(
+  "customer/createInquiryDealStatus",
+  async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await customerApi.createInquiryDealStatus(payload);
+      if (response.success) {
+        dispatch(fetchInquiryResource({ inquiryId, key: "statuses" }));
+        return { inquiryId };
+      }
+      return rejectWithValue(
+        response.message || "Failed to create deal status",
+      );
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to create deal status");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 // ─── Pipeline actions (Phase 4) ───────────────────────────────────────────────
 // Each refreshes the customer list with the table's last params (status/kind
 // badges change) and returns the raw envelope so the caller can read the
 // *_approval_status and show "applied" vs "pending".
 
-const refetchCustomerList = (getState: () => unknown, dispatch: (a: any) => void) => {
+const refetchCustomerList = (
+  getState: () => unknown,
+  dispatch: (a: any) => void,
+) => {
   const { listParams } = (
     getState() as { crmCustomer: { listParams: CustomerListParams | null } }
   ).crmCustomer;
-  dispatch(fetchCustomers(listParams ?? undefined));
+  dispatch(fetchCustomers(listParams ? { ...listParams, page: 1 } : undefined));
 };
 
 export const reviewInquiry = createAsyncThunk<
   InquiryActionEnvelope | undefined,
   { inquiryId: string | number; payload: ReviewInquiryPayload },
   { rejectValue: string }
->("customer/reviewInquiry", async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.reviewInquiry(inquiryId, payload);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
+>(
+  "customer/reviewInquiry",
+  async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const response = await customerApi.reviewInquiry(inquiryId, payload);
+      if (response.success) {
+        refetchCustomerList(getState, dispatch);
+        return response.data;
+      }
+      return rejectWithValue(response.message || "Failed to save review");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to save review");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
-
-export const revertInquiryStage = createAsyncThunk<
-  InquiryActionEnvelope | undefined,
-  { inquiryId: string | number },
-  { rejectValue: string }
->("customer/revertInquiryStage", async ({ inquiryId }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.revertInquiryStage(inquiryId);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
-    }
-    return rejectWithValue(response.message || "Failed to revert stage");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 export const requestInquiryClosure = createAsyncThunk<
   InquiryActionEnvelope | undefined,
   { inquiryId: string | number },
   { rejectValue: string }
->("customer/requestInquiryClosure", async ({ inquiryId }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.requestInquiryClosure(inquiryId);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
+>(
+  "customer/requestInquiryClosure",
+  async ({ inquiryId }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const response = await customerApi.requestInquiryClosure(inquiryId);
+      if (response.success) {
+        refetchCustomerList(getState, dispatch);
+        return response.data;
+      }
+      return rejectWithValue(response.message || "Failed to request closure");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to request closure");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 export const requestInquiryKindChange = createAsyncThunk<
   InquiryActionEnvelope | undefined,
   { inquiryId: string | number; payload: KindChangePayload },
   { rejectValue: string }
->("customer/requestInquiryKindChange", async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.requestInquiryKindChange(inquiryId, payload);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
+>(
+  "customer/requestInquiryKindChange",
+  async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const response = await customerApi.requestInquiryKindChange(
+        inquiryId,
+        payload,
+      );
+      if (response.success) {
+        refetchCustomerList(getState, dispatch);
+        return response.data;
+      }
+      return rejectWithValue(response.message || "Failed to change kind");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to change kind");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 export const cancelInquiryKindChange = createAsyncThunk<
   InquiryActionEnvelope | undefined,
   { inquiryId: string | number },
   { rejectValue: string }
->("customer/cancelInquiryKindChange", async ({ inquiryId }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.cancelInquiryKindChange(inquiryId);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
+>(
+  "customer/cancelInquiryKindChange",
+  async ({ inquiryId }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const response = await customerApi.cancelInquiryKindChange(inquiryId);
+      if (response.success) {
+        refetchCustomerList(getState, dispatch);
+        return response.data;
+      }
+      return rejectWithValue(
+        response.message || "Failed to cancel kind change",
+      );
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to cancel kind change");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
-
-export const convertInquiry = createAsyncThunk<
-  InquiryActionEnvelope | undefined,
-  { inquiryId: string | number; payload: ConvertToDealPayload },
-  { rejectValue: string }
->("customer/convertInquiry", async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.convertInquiry(inquiryId, payload);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
-    }
-    return rejectWithValue(response.message || "Failed to convert to deal");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 // Flattens the booking payload into multipart the way the web's `toFormData`
 // does: files go through as RN `{uri,name,type}` objects, exchange vehicles as
@@ -269,6 +262,7 @@ function buildBookFormData(payload: BookInquiryPayload): FormData {
     if (value === undefined || value === null || value === "") return;
     fd.append(key, String(value));
   };
+  append("line_items", payload.line_items);
   append("deal_amount", payload.deal_amount);
   append("booking_amount", payload.booking_amount);
   append("credit_period_days", payload.credit_period_days);
@@ -285,7 +279,10 @@ function buildBookFormData(payload: BookInquiryPayload): FormData {
   }
   (payload.exchange_vehicles ?? []).forEach((vehicle, index) => {
     fd.append(`exchange_vehicles[${index}][name]`, vehicle.name);
-    fd.append(`exchange_vehicles[${index}][model_year]`, String(vehicle.model_year));
+    fd.append(
+      `exchange_vehicles[${index}][model_year]`,
+      String(vehicle.model_year),
+    );
     fd.append(
       `exchange_vehicles[${index}][valuation_amount]`,
       String(vehicle.valuation_amount),
@@ -308,21 +305,24 @@ export const bookInquiry = createAsyncThunk<
   InquiryActionEnvelope | undefined,
   { inquiryId: string | number; payload: BookInquiryPayload },
   { rejectValue: string }
->("customer/bookInquiry", async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.bookInquiry(
-      inquiryId,
-      buildBookFormData(payload),
-    );
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return response.data;
+>(
+  "customer/bookInquiry",
+  async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const response = await customerApi.bookInquiry(
+        inquiryId,
+        buildBookFormData(payload),
+      );
+      if (response.success) {
+        refetchCustomerList(getState, dispatch);
+        return response.data;
+      }
+      return rejectWithValue(response.message || "Failed to book inquiry");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to book inquiry");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 // POST /crm/payment-process/ (multipart). The receipt file, if any, rides along
 // as an RN `{uri,name,type}` object like the booking document does.
@@ -349,22 +349,25 @@ export const createInquiryPayment = createAsyncThunk<
   { inquiryId: string | number },
   { inquiryId: string | number; payload: CreatePaymentPayload },
   { rejectValue: string }
->("customer/createInquiryPayment", async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.createInquiryPayment(
-      buildPaymentFormData(payload),
-    );
-    if (response.success) {
-      // Payments list and the row's total_payments_made both move.
-      dispatch(fetchInquiryResource({ inquiryId, key: "payments" }));
-      refetchCustomerList(getState, dispatch);
-      return { inquiryId };
+>(
+  "customer/createInquiryPayment",
+  async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const response = await customerApi.createInquiryPayment(
+        buildPaymentFormData(payload),
+      );
+      if (response.success) {
+        // Payments list and the row's total_payments_made both move.
+        dispatch(fetchInquiryResource({ inquiryId, key: "payments" }));
+        refetchCustomerList(getState, dispatch);
+        return { inquiryId };
+      }
+      return rejectWithValue(response.message || "Failed to add payment");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to add payment");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 // ─── Payment-details writes (web CRM/Inquiry/PaymentTabs) ─────────────────────
 
@@ -374,42 +377,49 @@ export const createInquiryDiscount = createAsyncThunk<
   { inquiryId: string | number; applied: boolean },
   { inquiryId: string | number; amount: number },
   { rejectValue: string }
->("customer/createInquiryDiscount", async ({ inquiryId, amount }, { dispatch, rejectWithValue }) => {
-  try {
-    const response = await customerApi.createDiscountRequest(inquiryId, {
-      discount_amount: amount,
-    });
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "discounts" }));
-      const data = (response.data as { data?: { status?: string } } | undefined)
-        ?.data;
-      return { inquiryId, applied: data?.status === "approved" };
+>(
+  "customer/createInquiryDiscount",
+  async ({ inquiryId, amount }, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await customerApi.createDiscountRequest(inquiryId, {
+        discount_amount: amount,
+      });
+      if (response.success) {
+        dispatch(fetchInquiryResource({ inquiryId, key: "discounts" }));
+        const data = (
+          response.data as { data?: { status?: string } } | undefined
+        )?.data;
+        return { inquiryId, applied: data?.status === "approved" };
+      }
+      return rejectWithValue(response.message || "Failed to request discount");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to request discount");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 // POST /crm/discount-request/{id}/update_amount/ — edit a pending request.
 export const updateInquiryDiscount = createAsyncThunk<
   { inquiryId: string | number },
   { inquiryId: string | number; requestId: number; amount: number },
   { rejectValue: string }
->("customer/updateInquiryDiscount", async ({ inquiryId, requestId, amount }, { dispatch, rejectWithValue }) => {
-  try {
-    const response = await customerApi.updateDiscountRequest(requestId, {
-      amount,
-    });
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "discounts" }));
-      return { inquiryId };
+>(
+  "customer/updateInquiryDiscount",
+  async ({ inquiryId, requestId, amount }, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await customerApi.updateDiscountRequest(requestId, {
+        amount,
+      });
+      if (response.success) {
+        dispatch(fetchInquiryResource({ inquiryId, key: "discounts" }));
+        return { inquiryId };
+      }
+      return rejectWithValue(response.message || "Failed to update discount");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to update discount");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 // POST /crm/document/ (multipart) — sales-document upload. `is_sales_document`
 // is what puts the row in /crm/inquiry/{id}/sales_documents/.
@@ -422,104 +432,81 @@ export const uploadSalesDocument = createAsyncThunk<
     isSalesDocument: boolean;
   },
   { rejectValue: string }
->("customer/uploadSalesDocument", async ({ inquiryId, masterDoc, file, isSalesDocument }, { dispatch, rejectWithValue }) => {
-  try {
-    const fd = new FormData();
-    fd.append("master_doc", String(masterDoc));
-    fd.append("inquiry", String(Number(inquiryId)));
-    fd.append("is_sales_document", String(isSalesDocument));
-    fd.append("doc", file as any);
+>(
+  "customer/uploadSalesDocument",
+  async (
+    { inquiryId, masterDoc, file, isSalesDocument },
+    { dispatch, rejectWithValue },
+  ) => {
+    try {
+      const fd = new FormData();
+      fd.append("master_doc", String(masterDoc));
+      fd.append("inquiry", String(Number(inquiryId)));
+      fd.append("is_sales_document", String(isSalesDocument));
+      fd.append("doc", file as any);
 
-    const response = await customerApi.uploadSalesDocument(fd);
-    if (response.success) {
-      // A sales document lands in /sales_documents/, a plain one in
-      // /inquiry_documents/ — refresh the list the row actually joins.
-      dispatch(
-        fetchInquiryResource({
-          inquiryId,
-          key: isSalesDocument ? "salesDocuments" : "documents",
-        }),
-      );
-      return { inquiryId };
+      const response = await customerApi.uploadSalesDocument(fd);
+      if (response.success) {
+        // A sales document lands in /sales_documents/, a plain one in
+        // /inquiry_documents/ — refresh the list the row actually joins.
+        dispatch(
+          fetchInquiryResource({
+            inquiryId,
+            key: isSalesDocument ? "salesDocuments" : "documents",
+          }),
+        );
+        return { inquiryId };
+      }
+      return rejectWithValue(response.message || "Failed to upload document");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to upload document");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 // POST /crm/test-drive/ — schedules a test drive, then refreshes the list.
 export const createInquiryTestDrive = createAsyncThunk<
   { inquiryId: string | number },
   { inquiryId: string | number; payload: CreateTestDrivePayload },
   { rejectValue: string }
->("customer/createInquiryTestDrive", async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
-  try {
-    const response = await customerApi.createTestDrive(payload);
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "testDrives" }));
-      return { inquiryId };
+>(
+  "customer/createInquiryTestDrive",
+  async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await customerApi.createTestDrive(payload);
+      if (response.success) {
+        dispatch(fetchInquiryResource({ inquiryId, key: "testDrives" }));
+        return { inquiryId };
+      }
+      return rejectWithValue(
+        response.message || "Failed to schedule test drive",
+      );
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to schedule test drive");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 // POST /crm/quotations/ — creates a quotation, then refreshes the list.
 export const createInquiryQuotation = createAsyncThunk<
   { inquiryId: string | number },
   { inquiryId: string | number; payload: CreateQuotationPayload },
   { rejectValue: string }
->("customer/createInquiryQuotation", async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
-  try {
-    const response = await customerApi.createQuotation(payload);
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "quotations" }));
-      return { inquiryId };
+>(
+  "customer/createInquiryQuotation",
+  async ({ inquiryId, payload }, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await customerApi.createQuotation(payload);
+      if (response.success) {
+        dispatch(fetchInquiryResource({ inquiryId, key: "quotations" }));
+        return { inquiryId };
+      }
+      return rejectWithValue(response.message || "Failed to create quotation");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to create quotation");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
-
-// "Assign Stock": saves each accessory row, then raises the sales-assignment
-// request. Mirrors the web submitAssignStock ordering (accessories first).
-export const submitSalesAssignment = createAsyncThunk<
-  { inquiryId: string | number },
-  {
-    inquiryId: string | number;
-    payload: CreateSalesAssignmentRequestPayload;
-    sparepartIds: number[];
   },
-  { rejectValue: string }
->("customer/submitSalesAssignment", async ({ inquiryId, payload, sparepartIds }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    await Promise.all(
-      sparepartIds.map((sparepart) =>
-        customerApi.createSalesAccessory({
-          inquiry: Number(inquiryId),
-          sparepart,
-        }),
-      ),
-    );
-
-    const response = await customerApi.createSalesAssignmentRequest(payload);
-    if (response.success) {
-      dispatch(fetchInquiryResource({ inquiryId, key: "salesAccessories" }));
-      dispatch(fetchInquiryResource({ inquiryId, key: "salesAssignment" }));
-      dispatch(fetchInquiryResource({ inquiryId, key: "salesRecord" }));
-      refetchCustomerList(getState, dispatch);
-      return { inquiryId };
-    }
-    return rejectWithValue(
-      response.message || "Failed to submit sales assignment",
-    );
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+);
 
 // PATCH /crm/inquiry/{id}/ — Edit Customer (Phase 5). Refreshes the list so the
 // edited row reflects the change behind the closed drawer.
@@ -527,32 +514,38 @@ export const updateInquiry = createAsyncThunk<
   { inquiryId: string | number },
   { inquiryId: string | number; payload: AddCustomerPayload },
   { rejectValue: string }
->("customer/updateInquiry", async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const response = await customerApi.updateInquiry(inquiryId, payload);
-    if (response.success) {
-      refetchCustomerList(getState, dispatch);
-      return { inquiryId };
+>(
+  "customer/updateInquiry",
+  async ({ inquiryId, payload }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const response = await customerApi.updateInquiry(inquiryId, payload);
+      if (response.success) {
+        refetchCustomerList(getState, dispatch);
+        return { inquiryId };
+      }
+      return rejectWithValue(response.message || "Failed to update customer");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
     }
-    return rejectWithValue(response.message || "Failed to update customer");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+  },
+);
 
 export const fetchInquiryResource = createAsyncThunk<
   { key: CustomerResourceKey; items: unknown[] },
   { inquiryId: string | number; key: CustomerResourceKey },
   { rejectValue: string }
->("customer/fetchInquiryResource", async ({ inquiryId, key }, { rejectWithValue }) => {
-  try {
-    const response = await customerApi.fetchInquiryResource(key, inquiryId);
-    if (response.success) return { key, items: response.items ?? [] };
-    return rejectWithValue(response.message || "Failed to load");
-  } catch (error) {
-    return rejectWithValue(getErrorMessage(error));
-  }
-});
+>(
+  "customer/fetchInquiryResource",
+  async ({ inquiryId, key }, { rejectWithValue }) => {
+    try {
+      const response = await customerApi.fetchInquiryResource(key, inquiryId);
+      if (response.success) return { key, items: response.items ?? [] };
+      return rejectWithValue(response.message || "Failed to load");
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
+    }
+  },
+);
 
 export const submitMultiStepForm = createAsyncThunk<
   Customer,
@@ -575,17 +568,15 @@ export const submitMultiStepForm = createAsyncThunk<
 
       const assignedTo = formData.assigned_to
         ? parseInt(formData.assigned_to, 10)
-        : profile?.id ?? undefined;
+        : (profile?.id ?? undefined);
 
       const emails = emailEntries
         .filter((e) => e.email.trim())
-        .map(
-          (e): AddCustomerEmailPayload => ({
-            category: e.category,
-            email: e.email,
-            relation: e.relation,
-          }),
-        );
+        .map((e): AddCustomerEmailPayload => ({
+          category: e.category,
+          email: e.email,
+          relation: e.relation,
+        }));
 
       const payload: AddCustomerPayload = {
         name: formData.name,
@@ -594,14 +585,12 @@ export const submitMultiStepForm = createAsyncThunk<
         }),
         address: formData.address || undefined,
         ...(formData.city && { city: parseInt(formData.city, 10) }),
-        phone: phoneEntries.map(
-          (p): AddCustomerPhonePayload => ({
-            category: p.category,
-            phone: p.phone,
-            country_code: p.country_code,
-            relation: p.relation,
-          }),
-        ),
+        phone: phoneEntries.map((p): AddCustomerPhonePayload => ({
+          category: p.category,
+          phone: p.phone,
+          country_code: p.country_code,
+          relation: p.relation,
+        })),
         ...(emails.length > 0 && { email: emails }),
         vehicle: vehicleEntries.map((v) => v.dmsId),
         inquiry_source: parseInt(formData.source_type, 10),
@@ -621,7 +610,9 @@ export const submitMultiStepForm = createAsyncThunk<
             crmCustomer: { listParams: CustomerListParams | null };
           }
         ).crmCustomer;
-        dispatch(fetchCustomers(listParams ?? undefined));
+        dispatch(
+          fetchCustomers(listParams ? { ...listParams, page: 1 } : undefined),
+        );
         return response.data;
       }
 

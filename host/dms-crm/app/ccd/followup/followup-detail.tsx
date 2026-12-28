@@ -1,8 +1,9 @@
-import { CalendarClock, ClipboardCheck } from "lucide-react-native";
+import { CalendarClock, ClipboardCheck, History } from "lucide-react-native";
 import { ReactNode, useEffect, useState } from "react";
-import { Card, ScrollView, Spinner, Text, XStack, YStack } from "tamagui";
+import { ScrollView, Spinner, Text, XStack, YStack } from "tamagui";
 import { useSlideOpen } from "../../../../../components/auth/slideOpen";
-import { Badge } from "../../../components/custom/badge";
+import { HeroCard, InfoCard } from "../../../components/custom/crm/detail";
+import { Badge, getBadgeVariant } from "../../../components/custom/badge";
 import { UserDetailCard } from "../../../components/custom/users/userDetailCard";
 import { ccdApi } from "../../features/ccd/api/ccd.api";
 import { Followup } from "../../features/ccd/types";
@@ -11,7 +12,6 @@ import {
   completedAt,
   dash,
   describeDue,
-  KIND_VARIANT,
   remarksFor,
   STATUS_BADGE,
   vehicleLines,
@@ -64,6 +64,18 @@ export function FollowupDetailScreen({
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 16 }}
     >
+      <HeroCard
+        overline={followup.inquiry_name || `Inquiry #${followup.inquiry}`}
+        title={followup.contact_type || "Follow-up"}
+        caption={[
+          followup.due_date
+            ? `Due ${formatFullDateTime(followup.due_date)}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      />
+
       <FollowupSummary row={followup} />
 
       {/* A done/cancelled row is immutable; only a pending one can be acted on.
@@ -90,16 +102,7 @@ export function FollowupDetailScreen({
         </XStack>
       )}
 
-      <Card
-        backgroundColor="$background"
-        borderRadius="$4"
-        padding="$4"
-        borderWidth={1}
-        borderColor="$inputBorderColor"
-      >
-        <Text fontSize="$4" fontWeight="700" color="$color" marginBottom="$3">
-          Follow-up history
-        </Text>
+      <InfoCard icon={History} title="Follow-up history">
         {history === null && !error && (
           <XStack justifyContent="center" padding="$3">
             <Spinner color="$primary" />
@@ -120,7 +123,7 @@ export function FollowupDetailScreen({
             <HistoryItem key={h.id} row={h} current={h.id === followup.id} />
           ))}
         </YStack>
-      </Card>
+      </InfoCard>
     </ScrollView>
   );
 }
@@ -161,7 +164,7 @@ function FollowupSummary({ row }: { row: Followup }) {
   const overdue = row.status === "pending" && row.is_overdue;
 
   return (
-    <UserDetailCard title="Follow-up Information">
+    <UserDetailCard icon={CalendarClock} title="Follow-up Information">
       <DetailRow label="Customer">
         {row.inquiry_name || `Inquiry #${row.inquiry}`}
       </DetailRow>
@@ -174,7 +177,7 @@ function FollowupSummary({ row }: { row: Followup }) {
         {row.inquiry_kind_name ? (
           <Badge
             label={row.inquiry_kind_name}
-            variant={KIND_VARIANT[row.inquiry_kind_name] ?? "default"}
+            variant={getBadgeVariant(row.inquiry_kind_name)}
           />
         ) : (
           "—"

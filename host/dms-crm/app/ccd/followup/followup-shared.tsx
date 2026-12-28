@@ -11,13 +11,6 @@ import {
   startOfDay,
 } from "./followup.utils";
 
-// Same palette as the web Followup page's kind tag.
-export const KIND_VARIANT: Record<string, BadgeProps["variant"]> = {
-  Hot: "error",
-  Warm: "warning",
-  Cold: "info",
-};
-
 export const STATUS_BADGE: Record<
   FollowupStatus,
   { label: string; variant: BadgeProps["variant"] }

@@ -54,7 +54,9 @@ export const discountApi = {
     );
 
     if (response.success && response.data) {
-      return { success: true, data: withFallback(response.data) };
+      // A single record arrives wrapped as { status, message, data }.
+      const body = response.data as Discount & { data?: Discount };
+      return { success: true, data: withFallback(body.data ?? body) };
     }
 
     return {

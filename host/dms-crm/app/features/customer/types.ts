@@ -28,7 +28,7 @@ export interface VehicleDetail {
   id: number;
   name: string;
   // Master FK ids (InquiryViewSerializer.get_vehicle_details) — used to prefill
-  // the Convert-to-Deal cascade. Optional so older payloads stay valid.
+  // the booking form. Optional so older payloads stay valid.
   vehicle?: number | null;
   variant?: number | null;
   color?: number | null;
@@ -36,6 +36,10 @@ export interface VehicleDetail {
   variant_name: string;
   color_name: string;
   manufacturing_year: string;
+}
+
+export interface PendingRequest {
+  status: "pending" | "rejected" | "cancelled";
 }
 
 export interface Customer {
@@ -83,8 +87,15 @@ export interface Customer {
   booking_approved_at?: string | null;
   booking_sheet_no?: string | null;
   booking_rejection_reason?: string | null;
-  revert_stage_approval_status?: string | null;
-  closure_approval_status?: string | null;
+  // Latest request of each kind while it is pending or rejected, else null.
+  pending_kind_change?: PendingRequest | null;
+  pending_closure?: PendingRequest | null;
+  pending_mark_lost?: PendingRequest | null;
+  pending_booking_cancellation?: PendingRequest | null;
+  pending_sale_cancellation?: PendingRequest | null;
+  sales_id?: number | null;
+  /** The pending or approved booking, if any. */
+  active_booking_detail?: { id: number } | null;
   deal_amount?: string | number | null;
   booking_amount?: string | number | null;
   total_payments_made?: number | null;
@@ -96,8 +107,6 @@ export interface Customer {
   is_reviewed?: boolean;
   // Pending-kind-change state (POST /crm/inquiry/{id}/request-kind-change/ and
   // the cancel counterpart).
-  kind_change_approval_status?: string | null;
-  kind_change_note?: string | null;
   is_followup: boolean;
   followup_status: string | null;
   remarks: string | null;
@@ -122,12 +131,14 @@ export interface PaginatedResponse<T> {
 export type CustomerListResponse = PaginatedResponse<Customer>;
 
 export interface CustomerListParams {
+  /** Add this page to the rows already held; not sent to the server. */
+  append?: boolean;
   page?: number;
   page_size?: number;
   search?: string;
   ordering?: string;
-  is_converted_to_deal?: string;
   is_booked?: string;
+  status?: string;
   is_followup?: string;
   kind?: string;
   dealer?: string;
@@ -487,14 +498,14 @@ export interface DealerStockItem {
   frame_no?: string | null;
   vehicle_type?: string | null;
   dms_vehicle?: {
+    id?: number;
     vehicle?: { name: string } | null;
     variant?: { name: string } | null;
     color?: { name: string } | null;
     manufacturing_year?: string | number | null;
     vehicle_type?: string | null;
     vehicle_price?:
-      | { dealer_price: number; customer_price: number | null }[]
-      | null;
+      { dealer_price: number; customer_price: number | null }[] | null;
   } | null;
 }
 
@@ -512,15 +523,6 @@ export interface UpdateDiscountPayload {
 export interface CreateSalesAccessoryPayload {
   inquiry: number;
   sparepart: number;
-}
-
-// POST /crm/sales-assignment-request/ — the "Assign Stock" submit.
-export interface CreateSalesAssignmentRequestPayload {
-  inquiry: number;
-  dealer_stock_vehicle: number;
-  sales_person: number;
-  sales_date: string;
-  discount_request?: number;
 }
 
 // One drawer sub-list per key. The generic fetch thunk switches on this.
@@ -577,16 +579,6 @@ export interface KindChangePayload {
   note?: string;
 }
 
-// POST /crm/inquiry/{id}/convert_to_deal/. IDs are master vehicle/variant/
-// color ids; `year` is YYYY-MM-DD.
-export interface ConvertToDealPayload {
-  vehicle: number;
-  variant: number;
-  color: number;
-  year: string;
-  discount_amount?: number;
-}
-
 // A file staged for upload, in the shape React Native's FormData wants.
 export interface UploadFile {
   uri: string;
@@ -604,6 +596,8 @@ export interface BookExchangeVehiclePayload {
 
 // POST /crm/inquiry/{id}/book/ (multipart).
 export interface BookInquiryPayload {
+  /** JSON array of {vehicle, variant, color, year, quantity, unit_price, discount_per_unit}. */
+  line_items: string;
   deal_amount: number;
   booking_amount: number;
   credit_period_days?: number;

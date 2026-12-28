@@ -2,6 +2,7 @@ import { useAppSelector } from "@/app/features/hooks";
 import { persistor, store } from "@/host/dms-crm/app/features/store";
 import {
   customersFilterConfig,
+  exchangeFilterConfig,
   getFollowupFilterConfig,
   inquiryFilterConfig,
   usersFilterConfig,
@@ -12,21 +13,26 @@ import {
 } from "@/host/dms-crm/components/custom/filter/filterContext";
 import { GenericFilterModal } from "@/host/dms-crm/components/custom/filter/GenericFilterModal";
 import { Navbar } from "@/host/dms-crm/components/custom/navbar";
+import { SectionTabBar } from "@/host/dms-crm/components/custom/sectionTabBar";
 import Sidebar from "@/host/dms-crm/components/custom/sideBar";
 import { SidebarProvider } from "@/host/dms-crm/components/custom/sideBarContext";
 import { ToastProvider } from "@/host/dms-crm/components/custom/toast";
 import { Slot, usePathname, useRouter } from "expo-router";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
 import { YStack } from "tamagui";
 
 const FULLSCREEN_ROUTES = ["/auth", "/modal"];
 
+/** Drawer of a screen that has views but no filter fields. */
+const VIEWS_ONLY = { title: "Filters", fields: [] };
+
 const ROUTE_FILTER_CONFIGS: Record<string, any> = {
   "/users": usersFilterConfig,
   "/customers": customersFilterConfig,
   "/customer": inquiryFilterConfig,
+  "/exchange": exchangeFilterConfig,
 };
 
 function AppContent() {
@@ -44,6 +50,9 @@ function AppContent() {
     applyFilters,
     resetFilters,
     clearAllFilters,
+    screenFilterConfig,
+    views,
+    registerOpener,
   } = useFilters();
 
   useEffect(() => {
@@ -65,10 +74,17 @@ function AppContent() {
   );
 
   const filterConfig =
-    pathname === "/followup"
+    screenFilterConfig ??
+    (pathname === "/followup"
       ? followupFilterConfig
-      : ROUTE_FILTER_CONFIGS[pathname];
-  const shouldShowFilter = !!filterConfig;
+      : ROUTE_FILTER_CONFIGS[pathname]);
+  const shouldShowFilter = !!filterConfig || views.length > 0;
+  const openDrawer = useCallback(
+    () => openFilters(filterConfig ?? VIEWS_ONLY),
+    [openFilters, filterConfig],
+  );
+  useEffect(() => registerOpener(openDrawer), [registerOpener, openDrawer]);
+  const changedViews = views.filter((v) => v.value !== v.defaultValue).length;
   const isFullscreen = FULLSCREEN_ROUTES.some(
     (r) => pathname === r || pathname.startsWith(r + "/"),
   );
@@ -78,8 +94,8 @@ function AppContent() {
       {!isFullscreen && (
         <Navbar
           showFilter={shouldShowFilter}
-          onFilterPress={() => filterConfig && openFilters(filterConfig)}
-          activeFilterCount={activeFilterCount}
+          onFilterPress={openDrawer}
+          activeFilterCount={activeFilterCount + changedViews}
         />
       )}
 
@@ -93,6 +109,8 @@ function AppContent() {
       >
         <Slot />
       </YStack>
+
+      {!isFullscreen && <SectionTabBar pathname={pathname} />}
 
       <Sidebar
         activeRoute={pathname}
@@ -108,6 +126,7 @@ function AppContent() {
           initialValues={activeFilters}
           onApply={applyFilters}
           onReset={resetFilters}
+          views={views}
         />
       )}
     </YStack>

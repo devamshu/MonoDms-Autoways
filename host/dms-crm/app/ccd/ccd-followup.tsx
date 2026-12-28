@@ -1,14 +1,11 @@
 import { Plus } from "lucide-react-native";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { ScrollView } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, XStack, YStack } from "tamagui";
-import {
-  useAppDispatch,
-  useAppSelector,
-} from "../../../../app/features/hooks";
+import { useAppDispatch, useAppSelector } from "../../../../app/features/hooks";
 import { toast } from "../../../../components/auth/toast";
 import { useSlideOpen } from "../../../../components/auth/slideOpen";
 import { ScreenScrollView } from "../../../../components/workspace/screen-scroll-view";
+import { ViewFilter } from "../../components/custom/filter/viewFilter";
 import { useFilters } from "../../components/custom/filter/filterContext";
 import { buildTableApiParams } from "../../components/custom/table/buildFetchParams";
 import { TableMain } from "../../components/custom/table/main";
@@ -39,10 +36,7 @@ import {
   RescheduleTarget,
   ScheduleFollowupDrawer,
 } from "./followup/followup-drawers";
-import {
-  FOLLOWUP_TABS,
-  FollowupTabKey,
-} from "./followup/followup.utils";
+import { FOLLOWUP_TABS, FollowupTabKey } from "./followup/followup.utils";
 
 const toFilterParams = (
   activeFilters: Record<string, any>,
@@ -55,60 +49,6 @@ const toFilterParams = (
   });
   return params;
 };
-
-interface TabPillProps {
-  label: string;
-  count: number;
-  active: boolean;
-  urgent: boolean;
-  onPress: () => void;
-}
-
-const TabPill = memo(function TabPill({
-  label,
-  count,
-  active,
-  urgent,
-  onPress,
-}: TabPillProps) {
-  return (
-    <XStack
-      alignItems="center"
-      gap="$2"
-      paddingHorizontal="$3"
-      paddingVertical="$2"
-      borderRadius={999}
-      borderWidth={1}
-      borderColor={active ? "$primary" : "$inputBorderColor"}
-      backgroundColor="$background"
-      onPress={onPress}
-      pressStyle={{ opacity: 0.7 }}
-    >
-      <Text
-        fontSize="$3"
-        color={active ? "$primary" : "$color"}
-        fontWeight={active ? "600" : "400"}
-      >
-        {label}
-      </Text>
-      <XStack
-        borderRadius={10}
-        paddingHorizontal={7}
-        // Overdue's count reads as an urgency signal, so it stays reddish
-        // whichever tab is selected; every other chip is neutral.
-        backgroundColor={urgent ? "$errorBackground" : "$inputBackground"}
-      >
-        <Text
-          fontSize="$2"
-          fontWeight="600"
-          color={urgent ? "$error" : "$secondaryText"}
-        >
-          {count}
-        </Text>
-      </XStack>
-    </XStack>
-  );
-});
 
 interface FollowupListProps {
   queryParams: FollowupListParams;
@@ -125,16 +65,13 @@ function FollowupList({ queryParams, onOpenDetail }: FollowupListProps) {
     (state) => state.crmCcd,
   );
 
-  // SN continues across pages, so it needs the page the table last asked for.
-  const [rowOffset, setRowOffset] = useState(0);
   const rows = useMemo(
-    () => followups.map((row, index) => ({ ...row, sn: rowOffset + index + 1 })),
-    [followups, rowOffset],
+    () => followups.map((row, index) => ({ ...row, sn: index + 1 })),
+    [followups],
   );
 
   const handleFetchData = useCallback(
     async (params: FetchParams) => {
-      setRowOffset((params.page - 1) * params.limit);
       await dispatch(fetchFollowups(buildTableApiParams(params, queryParams)));
     },
     [dispatch, queryParams],
@@ -157,7 +94,7 @@ function FollowupList({ queryParams, onOpenDetail }: FollowupListProps) {
       enablePagination
       enableColumnManagement
       enableSorting={false}
-      showCard={false}
+      showCard
     />
   );
 }
@@ -342,36 +279,33 @@ export function CCDFollowupScreen() {
     [openReschedule],
   );
 
-  const handleRefresh = useCallback(
-    async () => {
-      await dispatch(refreshFollowups());
-    },
-    [dispatch],
-  );
+  const handleRefresh = useCallback(async () => {
+    await dispatch(refreshFollowups());
+  }, [dispatch]);
 
   return (
     <YStack flex={1} backgroundColor="$background">
+      <ViewFilter
+        groups={[
+          {
+            id: "bucket",
+            label: "Due",
+            options: FOLLOWUP_TABS.map((t) => {
+              const total = followupTabCounts?.[t.key] ?? 0;
+              return {
+                key: t.key,
+                label: `${t.label} (${total})`,
+                urgent: t.key === "overdue" && total > 0,
+              };
+            }),
+            value: activeTab,
+            defaultValue: "today",
+            onChange: (key) => setActiveTab(key as FollowupTabKey),
+          },
+        ]}
+      />
       <ScreenScrollView onRefresh={handleRefresh}>
         <YStack gap="$3" flex={1}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            <XStack gap="$2" paddingVertical="$1">
-              {FOLLOWUP_TABS.map((t) => (
-                <TabPill
-                  key={t.key}
-                  label={t.label}
-                  count={followupTabCounts?.[t.key] ?? 0}
-                  active={t.key === activeTab}
-                  urgent={t.key === "overdue"}
-                  onPress={() => setActiveTab(t.key)}
-                />
-              ))}
-            </XStack>
-          </ScrollView>
-
           {!!tab.subtitle && (
             <Text fontSize="$2" color="$secondaryText">
               {tab.subtitle}

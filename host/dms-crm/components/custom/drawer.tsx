@@ -17,6 +17,7 @@ import {
   YStack,
 } from "tamagui";
 import { useNavigationMethod } from "../../../../hooks/use-navigation-method";
+import { softShadow } from "./shadow";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -45,10 +46,7 @@ const StyledSheetFrame = styled(Sheet.Frame, {
   backgroundColor: "$background",
   borderTopLeftRadius: 20,
   borderTopRightRadius: 20,
-  shadowColor: "#000",
-  shadowOpacity: 0.1,
-  shadowRadius: 8,
-  elevation: 5,
+  ...softShadow,
 });
 
 const StickyFooter = styled(YStack, {
@@ -108,7 +106,7 @@ export function BottomDrawer({
       <Sheet.Overlay
         enterStyle={{ opacity: 0 }}
         exitStyle={{ opacity: 0 }}
-        opacity={0.5}
+        opacity={0.2}
         backgroundColor="#000"
       />
 
@@ -137,7 +135,12 @@ export function BottomDrawer({
             {headerLeftContent}
             <YStack flex={1}>
               {headerTitle && (
-                <Text fontSize="$6" fontWeight="600" color="$color" numberOfLines={1}>
+                <Text
+                  fontSize="$6"
+                  fontWeight="600"
+                  color="$color"
+                  numberOfLines={1}
+                >
                   {headerTitle}
                 </Text>
               )}
@@ -172,7 +175,10 @@ export function BottomDrawer({
         >
           {/* Numeric keyboards have no return key, so tapping empty space is
               the only way out of a field like the discount amount. */}
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <TouchableWithoutFeedback
+            onPress={Keyboard.dismiss}
+            accessible={false}
+          >
             <YStack paddingHorizontal="$4" paddingTop="$3" gap="$3">
               {children}
             </YStack>

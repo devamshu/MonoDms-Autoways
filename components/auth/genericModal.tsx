@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { Text, View, XStack } from "tamagui";
+import { softShadow } from "../../host/dms-crm/components/custom/shadow";
 
 export interface GenericModalProps {
   isOpen: boolean;
@@ -193,7 +194,7 @@ export function GenericModal({
     >
       <View
         flex={1}
-        backgroundColor="rgba(0, 0, 0, 0.7)"
+        backgroundColor="rgba(0, 0, 0, 0.35)"
         justifyContent="center"
         alignItems="center"
         padding="$4"
@@ -204,10 +205,7 @@ export function GenericModal({
           width="100%"
           maxWidth={400}
           maxHeight="80%"
-          shadowColor="$black"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.25}
-          shadowRadius={3.84}
+          {...softShadow}
         >
           <ScrollView
             contentContainerStyle={{

@@ -1,3 +1,4 @@
+import { APP_SWITCHING_ENABLED } from "@/app/utils/app-selection";
 import { persistor, store } from "@/host/dms-management/app/features/store";
 import { getCrmDashboardFilterConfig } from "@/host/dms-management/components/custom/filter/config/crmDashboard.config";
 import {
@@ -9,7 +10,7 @@ import { Navbar } from "@/host/dms-management/components/custom/navbar";
 import Sidebar from "@/host/dms-management/components/custom/sideBar";
 import { SidebarProvider } from "@/host/dms-management/components/custom/sideBarContext";
 import { ToastProvider } from "@/host/dms-management/components/custom/toast";
-import { Slot, usePathname, useRouter } from "expo-router";
+import { Redirect, Slot, usePathname, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
@@ -107,6 +108,8 @@ function AppContent() {
 }
 
 export default function ManagementLayout() {
+  if (!APP_SWITCHING_ENABLED) return <Redirect href="/(crm)" />;
+
   return (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>
