@@ -107,16 +107,16 @@ export default function LoginScreen() {
                 color="$secondaryText"
                 textAlign="left"
               >
-                Login using your phone or email and password to continue.
+                Login using your username and password to continue.
               </Text>
             </YStack>
 
             {/* Form Fields */}
             <YStack gap="$4">
               <YStack gap="$2">
-                <RequiredLabel>Phone / Email</RequiredLabel>
+                <RequiredLabel>Username</RequiredLabel>
                 <AppInput
-                  placeholder="Enter your email or phone number"
+                  placeholder="Enter your username"
                   value={username}
                   onChangeText={setUsername}
                 />
